@@ -1,17 +1,42 @@
-/* Torque Talk VDP widget — release 1.1. A "Torque Talk" button in the VDP headline, beside the dealer and location; the chat
-   opens as a panel (desktop) or bottom sheet (mobile). No floating launcher. No forms, no contact fields. All text is inserted
-   with textContent (no HTML injection). Hidden entirely when the function reports disabled, when the page has no
-   #tt-slot mount point, or on a sold / no-longer-listed page. */
-(function () {
+/* Torque Talk VDP widget — release 1.2 (Owner-approved dynamic interface). A permanently visible "Torque Talk" message bar in
+   the VDP headline (dark, subtle conversation icon, faded placeholder chosen from the listing's existing inventory
+   classification). Typing a question and sending opens the conversation panel (desktop) or bottom sheet (mobile).
+   No floating launcher. No forms, no contact fields. All text is inserted with textContent (no HTML injection). Hidden
+   entirely when the function reports disabled, when the page has no #tt-slot mount point, or on a sold / no-longer-listed page. */
+(function (root) {
   'use strict';
+
+  // ---- Placeholder noun from the listing's existing classification (category + subcategory). No stock numbers. ----
+  var CATEGORY_NOUN = { trucks: 'truck', trailers: 'trailer' };
+  var VAN_RE = /\bvan\b/i;
+  var GENERIC_SUB_RE = /(^|\b)(other|attachment|equipment)(\b|$)|[&\/]/i;
+  var ACRONYM = { suv: 'SUV', utv: 'UTV', atv: 'ATV' };
+  function nounFor(category, subcategory) {
+    var cat = String(category || '').trim().toLowerCase();
+    var sub = String(subcategory || '').trim();
+    if (cat === 'trucks') return VAN_RE.test(sub) ? 'van' : 'truck';
+    if (CATEGORY_NOUN[cat]) return CATEGORY_NOUN[cat];
+    if (sub && !GENERIC_SUB_RE.test(sub) && /^[A-Za-z][A-Za-z -]{1,40}$/.test(sub)) {
+      return sub.split(/\s+/).map(function (w) { var l = w.toLowerCase(); return ACRONYM[l] || l; }).join(' ');
+    }
+    return null;
+  }
+  function placeholderFor(scope, category, subcategory) {
+    if (scope === 'site') return 'Ask me anything about Torque Hub...';
+    var n = nounFor(category, subcategory);
+    return 'Ask me anything about this ' + (n || 'listing') + '...';
+  }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { nounFor: nounFor, placeholderFor: placeholderFor }; }
+  if (typeof document === 'undefined') return;
+
   var ENDPOINT = '/.netlify/functions/torque-talk';
   // DRAFT notice text: final wording waits on Decision C (notice v3 short form; UNKNOWNs U1-U6) and legal review.
   var NOTICE = 'Torque Talk is an AI assistant. It can make mistakes — confirm details with the dealer. ' +
     'Please don’t enter personal or financial information. Messages are sent to our AI provider to generate replies ' +
     'and aren’t saved by Torque Hub. See our privacy policy for details.';
-  var PLACEHOLDER = 'Ask me about this listing...';
   var MAX_CHARS = 1500;
   var UNAVAILABLE = 'Torque Talk is unavailable right now. Please use the Call button on this page.';
+  var SVG_NS = 'http://www.w3.org/2000/svg';
 
   // Sealed preview: a participant opens the page with #tt-pass=<pass>. The fragment is never sent to any server; the widget
   // keeps the pass for this tab only (sessionStorage) and removes it from the address bar. No pass → the function refuses
@@ -43,75 +68,123 @@
     if (text) e.textContent = text;
     return e;
   }
+  // Subtle chat-bubble icon, built as SVG nodes (no markup strings).
+  function chatIcon(size) {
+    var s = document.createElementNS(SVG_NS, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', size); s.setAttribute('height', size);
+    s.setAttribute('aria-hidden', 'true'); s.setAttribute('focusable', 'false');
+    var p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', 'M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.2 3.6A.5.5 0 0 1 5 19.2V16h0A2.5 2.5 0 0 1 4 13.5z');
+    p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '1.7'); p.setAttribute('stroke-linejoin', 'round');
+    s.appendChild(p);
+    return s;
+  }
+  function sendIcon() {
+    var s = document.createElementNS(SVG_NS, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', '18'); s.setAttribute('height', '18'); s.setAttribute('aria-hidden', 'true');
+    var p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', 'M4 12h14M13 6l6 6-6 6'); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor');
+    p.setAttribute('stroke-width', '2'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+    s.appendChild(p);
+    return s;
+  }
 
   var CSS =
-    '#tt-open{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;margin-left:4px;border:1px solid #f97316;' +
-      'border-radius:999px;background:rgba(249,115,22,.12);color:#fff;font:700 13px/1 system-ui,sans-serif;letter-spacing:.04em;' +
-      'text-transform:uppercase;cursor:pointer;white-space:nowrap}' +
-    '#tt-open:hover,#tt-open[aria-expanded="true"]{background:#f97316}' +
-    '#tt-open:focus-visible,#tt-send:focus-visible,#tt-close:focus-visible{outline:2px solid #fff;outline-offset:2px}' +
-    '#tt-panel{position:fixed;right:24px;top:96px;z-index:10000;width:380px;max-width:calc(100vw - 32px);max-height:calc(100vh - 120px);' +
-      'display:flex;flex-direction:column;background:#fff;color:#111827;border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.35);' +
-      'font:14px/1.45 system-ui,sans-serif;overflow:hidden}' +
+    // Inline bar (always visible once enabled)
+    '#tt-bar{display:flex;align-items:center;gap:10px;margin-top:12px;max-width:640px;min-height:48px;padding:4px 6px 4px 14px;' +
+      'background:#0f1626;border:1px solid rgba(255,255,255,.10);border-radius:14px;box-sizing:border-box;transition:border-color .2s,box-shadow .2s}' +
+    '#tt-bar:focus-within{border-color:rgba(249,115,22,.65);box-shadow:0 0 0 3px rgba(249,115,22,.15)}' +
+    '#tt-brand{display:flex;align-items:center;gap:6px;color:#f97316;font:800 11px/1 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}' +
+    '#tt-brand svg{color:#94a3b8}' +
+    '#tt-bar-input{flex:1;min-width:0;height:40px;border:0;outline:0;background:transparent;color:#f1f5f9;font:15px/1.3 system-ui,sans-serif}' +
+    '#tt-bar-input::placeholder,#tt-input::placeholder{color:#64748b;opacity:1}' +
+    '#tt-bar-send,#tt-send{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:40px;border:0;border-radius:10px;' +
+      'background:rgba(249,115,22,.14);color:#f97316;cursor:pointer}' +
+    '#tt-bar-send:hover,#tt-send:hover{background:#f97316;color:#fff}' +
+    '#tt-bar-send:disabled,#tt-send:disabled{opacity:.5;cursor:default}' +
+    '#tt-bar-send:focus-visible,#tt-send:focus-visible,#tt-close:focus-visible{outline:2px solid #f97316;outline-offset:2px}' +
+    // Conversation panel (dark, native)
+    '#tt-panel{position:fixed;right:24px;top:96px;z-index:10000;width:400px;max-width:calc(100vw - 32px);max-height:calc(100vh - 120px);' +
+      'display:flex;flex-direction:column;background:#0f1626;color:#e2e8f0;border:1px solid rgba(255,255,255,.10);border-radius:16px;' +
+      'box-shadow:0 24px 60px rgba(0,0,0,.55);font:14px/1.5 system-ui,sans-serif;overflow:hidden}' +
     '#tt-panel[hidden]{display:none}' +
-    '#tt-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:#111827;color:#fff;font-weight:800}' +
-    '#tt-close{min-width:44px;min-height:44px;border:0;background:transparent;color:#fff;font-size:22px;cursor:pointer}' +
-    '#tt-notice{font-size:12px;color:#555;margin:0;padding:10px 14px 0}' +
-    '#tt-log{flex:1;overflow-y:auto;padding:8px 14px;min-height:120px}' +
-    '#tt-log p{margin:6px 0;padding:8px 10px;border-radius:10px;white-space:pre-wrap}' +
-    '.tt-user{background:#eef2ff;margin-left:32px!important}.tt-assistant{background:#f3f4f6;margin-right:32px!important}' +
-    '#tt-form{display:flex;gap:8px;align-items:flex-end;padding:10px 14px 14px;border-top:1px solid #e5e7eb}' +
-    '#tt-input{flex:1;box-sizing:border-box;min-height:44px;max-height:120px;resize:none;padding:10px 12px;border:1px solid #d1d5db;' +
-      'border-radius:10px;font:15px/1.4 system-ui,sans-serif;color:#111827;background:#fff}' +
-    '#tt-input::placeholder{color:#9ca3af;opacity:1}' +
-    '#tt-send{min-height:44px;padding:0 16px;border:0;border-radius:10px;background:#f97316;color:#fff;font-weight:800;cursor:pointer}' +
-    '#tt-send:disabled{opacity:.6;cursor:default}' +
-    '@media (max-width:640px){#tt-open{margin-left:0}' +
-      '#tt-panel{left:0;right:0;top:auto;bottom:0;width:100%;max-width:100%;max-height:85vh;border-radius:16px 16px 0 0}}';
+    '#tt-head{display:flex;align-items:center;justify-content:space-between;padding:10px 8px 10px 16px;border-bottom:1px solid rgba(255,255,255,.08)}' +
+    '#tt-title{display:flex;align-items:center;gap:8px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:12px;color:#f97316}' +
+    '#tt-title svg{color:#94a3b8}' +
+    '#tt-close{min-width:44px;min-height:44px;border:0;background:transparent;color:#94a3b8;font-size:22px;cursor:pointer}' +
+    '#tt-notice{font-size:11.5px;color:#64748b;margin:0;padding:10px 16px 0}' +
+    '#tt-log{flex:1;overflow-y:auto;padding:8px 16px;min-height:120px}' +
+    '#tt-log p{margin:8px 0;padding:9px 12px;border-radius:12px;white-space:pre-wrap}' +
+    '.tt-user{background:rgba(249,115,22,.14);color:#fde7d6;margin-left:36px!important}' +
+    '.tt-assistant{background:#162033;color:#e2e8f0;margin-right:36px!important}' +
+    '.tt-pending{color:#64748b;font-style:italic}' +
+    '#tt-form{display:flex;gap:8px;align-items:flex-end;padding:10px 12px 14px;border-top:1px solid rgba(255,255,255,.08)}' +
+    '#tt-input{flex:1;box-sizing:border-box;min-height:44px;max-height:120px;resize:none;padding:11px 12px;border:1px solid rgba(255,255,255,.12);' +
+      'border-radius:12px;font:15px/1.4 system-ui,sans-serif;color:#f1f5f9;background:#0a0f1a;outline:0}' +
+    '#tt-input:focus{border-color:rgba(249,115,22,.65)}' +
+    '@media (max-width:640px){#tt-bar{max-width:100%;flex-wrap:wrap;row-gap:0;padding:8px 6px 4px 12px}' +
+      '#tt-brand{flex-basis:100%;font-size:10.5px}#tt-bar-input,#tt-input{font-size:16px}' +
+      '#tt-panel{left:0;right:0;top:auto;bottom:0;width:100%;max-width:100%;max-height:85vh;border-radius:18px 18px 0 0}}';
 
   function mount(slot, stock, pass) {
     var style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
+    var unit = window.__VDP_UNIT__ || {};
+    var placeholder = placeholderFor(slot.getAttribute('data-tt-scope'), unit.category, unit.subcategory);
     var state = { token: null, history: [], busy: false };
-    var launcher = h('button', { type: 'button', id: 'tt-open', 'aria-expanded': 'false', 'aria-controls': 'tt-panel' }, 'Torque Talk');
+
+    // Inline bar
+    var bar = h('div', { id: 'tt-bar', role: 'search', 'aria-label': 'Torque Talk' });
+    var brand = h('div', { id: 'tt-brand' });
+    brand.appendChild(chatIcon('18')); brand.appendChild(h('span', null, 'Torque Talk'));
+    var barInput = h('input', { id: 'tt-bar-input', type: 'text', maxlength: String(MAX_CHARS), placeholder: placeholder,
+      'aria-label': placeholder, autocomplete: 'off', enterkeyhint: 'send' });
+    var barSend = h('button', { type: 'button', id: 'tt-bar-send', 'aria-label': 'Ask Torque Talk' });
+    barSend.appendChild(sendIcon());
+    bar.appendChild(brand); bar.appendChild(barInput); bar.appendChild(barSend);
+
+    // Conversation panel
     var panel = h('div', { id: 'tt-panel', role: 'dialog', 'aria-label': 'Torque Talk', hidden: '' });
     var head = h('div', { id: 'tt-head' });
-    head.appendChild(h('span', null, 'Torque Talk'));
+    var title = h('div', { id: 'tt-title' });
+    title.appendChild(chatIcon('16')); title.appendChild(h('span', null, 'Torque Talk'));
     var close = h('button', { type: 'button', id: 'tt-close', 'aria-label': 'Close Torque Talk' }, '×');
-    head.appendChild(close);
+    head.appendChild(title); head.appendChild(close);
     var notice = h('p', { id: 'tt-notice' }, NOTICE);
     var log = h('div', { id: 'tt-log', 'aria-live': 'polite' });
     var form = h('div', { id: 'tt-form' });
-    var input = h('textarea', { id: 'tt-input', rows: '1', maxlength: String(MAX_CHARS), placeholder: PLACEHOLDER,
+    var input = h('textarea', { id: 'tt-input', rows: '1', maxlength: String(MAX_CHARS), placeholder: placeholder,
       'aria-label': 'Your question', autocomplete: 'off' });
-    var send = h('button', { type: 'button', id: 'tt-send' }, 'Send');
+    var send = h('button', { type: 'button', id: 'tt-send', 'aria-label': 'Send' });
+    send.appendChild(sendIcon());
     form.appendChild(input); form.appendChild(send);
     panel.appendChild(head); panel.appendChild(notice); panel.appendChild(log); panel.appendChild(form);
-    slot.appendChild(launcher);
+
+    slot.appendChild(bar);
     document.body.appendChild(panel);
 
-    function line(role, text) { log.appendChild(h('p', { 'class': 'tt-' + role }, text)); log.scrollTop = log.scrollHeight; }
-    function hideAll() { launcher.remove(); panel.remove(); }
+    function line(role, text) { var p = h('p', { 'class': 'tt-' + role }, text); log.appendChild(p); log.scrollTop = log.scrollHeight; return p; }
+    function hideAll() { bar.remove(); panel.remove(); }
     function setOpen(open) {
       if (open) panel.removeAttribute('hidden'); else panel.setAttribute('hidden', '');
-      launcher.setAttribute('aria-expanded', open ? 'true' : 'false');
-      if (open) input.focus(); else launcher.focus();
+      if (open) input.focus(); else barInput.focus();
     }
-
-    launcher.addEventListener('click', function () { setOpen(panel.hasAttribute('hidden')); });
     close.addEventListener('click', function () { setOpen(false); });
     panel.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
 
-    function ask() {
-      var text = input.value.trim();
+    function ask(raw) {
+      var text = String(raw || '').trim();
       if (!text || state.busy) return;
-      state.busy = true; send.disabled = true; input.value = '';
+      state.busy = true; send.disabled = true; barSend.disabled = true;
+      setOpen(true);
       line('user', text);
+      var pending = line('assistant tt-pending', 'Thinking…');
       fetch(ENDPOINT, {
         method: 'POST', headers: authHeaders(pass, { 'Content-Type': 'application/json' }), credentials: 'omit',
         body: JSON.stringify({ stock: stock, message: text, token: state.token, history: state.history }),
       }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, body: j }; });
       }).then(function (r) {
+        pending.remove();
         if ((r.status === 503 || r.status === 403) && r.body && r.body.enabled === false) { hideAll(); return; }
         if (r.body && typeof r.body.reply === 'string') line('assistant', r.body.reply);
         else line('assistant', UNAVAILABLE);
@@ -121,11 +194,16 @@
         }
         if (r.body && Array.isArray(r.body.turns)) state.history = state.history.concat(r.body.turns);
       }).catch(function () {
+        pending.remove();
         line('assistant', UNAVAILABLE);
-      }).then(function () { state.busy = false; send.disabled = false; });
+      }).then(function () { state.busy = false; send.disabled = false; barSend.disabled = false; });
     }
-    send.addEventListener('click', ask);
-    input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } });
+    function fromBar() { var t = barInput.value; barInput.value = ''; ask(t); }
+    function fromPanel() { var t = input.value; input.value = ''; ask(t); }
+    barSend.addEventListener('click', fromBar);
+    barInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); fromBar(); } });
+    send.addEventListener('click', fromPanel);
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); fromPanel(); } });
   }
 
   function init() {
@@ -143,4 +221,4 @@
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
-})();
+})(this);
