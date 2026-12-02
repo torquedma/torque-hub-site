@@ -81,8 +81,8 @@ function mockWorld(opts = {}) {
   return { handler, calls, logs };
 }
 function resp(status, body) { return { ok: status >= 200 && status < 300, status, json: async () => body }; }
-function msg(text, usage = { input_tokens: 900, output_tokens: 60 }) { return { output: [{ type: 'message', content: [{ type: 'output_text', text }] }], usage }; }
-function toolCall(name, args, id = 'call_1') { return { output: [{ type: 'function_call', name, arguments: JSON.stringify(args), call_id: id }], usage: { input_tokens: 800, output_tokens: 20 } }; }
+function msg(text, usage = { input_tokens: 900, output_tokens: 60 }) { return { output: [{ type: 'message', content: [{ type: 'output_text', text }] }], status: 'completed', usage }; }
+function toolCall(name, args, id = 'call_1') { return { output: [{ type: 'function_call', name, arguments: JSON.stringify(args), call_id: id }], status: 'completed', usage: { input_tokens: 800, output_tokens: 20 } }; }
 function ev(body, o = {}) {
   return { httpMethod: o.method || 'POST', headers: Object.assign({ origin: ORIGIN, 'x-nf-client-connection-ip': IP, 'x-torque-talk-pass': PASS }, o.headers || {}), body: body === undefined ? undefined : JSON.stringify(body) };
 }
@@ -378,7 +378,7 @@ test('A4 tool loop capped at maxToolCalls; store:false; model and caps come from
   assert.ok(w.calls.provider.length <= 4);
   assert.equal(J(r).reply, REPLIES.fallback);
   const b = w.calls.providerBodies[0];
-  assert.equal(b.store, false); assert.equal(b.model, 'test-model-id'); assert.equal(b.max_output_tokens, 600);
+  assert.equal(b.store, false); assert.equal(b.model, 'test-model-id'); assert.equal(b.max_output_tokens, 1500);
   assert.deepEqual(w.calls.providerBodies[w.calls.providerBodies.length - 1].tools, []);
   const w2 = mockWorld({ env: { TORQUE_TALK_MODEL: 'other-model', TORQUE_TALK_MAX_OUTPUT_TOKENS: '300' }, provider: [{ body: msg('It has a Cummins X15 engine.') }] });
   await w2.handler(ev({ stock: 'TST-1001', message: 'What engine?' }));
@@ -598,13 +598,13 @@ test('V3-M2b billable-input bound: every call sent fits maxInputTokens measured 
 });
 
 test('V3-M2c a tool round that would break the bound is not sent (fallback); per-call reservation covers the bound', async () => {
-  const w = mockWorld({ env: { TORQUE_TALK_MAX_INPUT_TOKENS: '5000' },
+  const w = mockWorld({ env: { TORQUE_TALK_MAX_INPUT_TOKENS: '5600' },
     provider: [{ body: toolCall('search_inventory', { make: null, category: null, year_min: null, year_max: null, price_max: null }) }, { body: toolCall('get_listing', { stock: 'TST-1002' }, 'c2') }, { body: msg('x') }] });
   const r = await w.handler(ev({ stock: 'TST-1001', message: 'Show me everything' }));
   assert.ok(w.calls.provider.length >= 1 && w.calls.provider.length < 3, 'stopped before an over-bound call');
   assert.equal(J(r).reply, REPLIES.fallback);
-  const cfg = loadConfig(Object.assign({}, ENV, { TORQUE_TALK_MAX_INPUT_TOKENS: '5000' })).cfg;
+  const cfg = loadConfig(Object.assign({}, ENV, { TORQUE_TALK_MAX_INPUT_TOKENS: '5600' })).cfg;
   const { perCallWorstUsd, turnReserveUsd: tr } = require('../torque-talk/config.js');
-  assert.ok(Math.abs(perCallWorstUsd(cfg) - (5000 * 0.10 + 600 * 0.50) / 1e6) < 1e-12);
+  assert.ok(Math.abs(perCallWorstUsd(cfg) - (5600 * 0.10 + 1500 * 0.50) / 1e6) < 1e-12);
   assert.ok(tr(cfg) >= perCallWorstUsd(cfg) * (cfg.maxToolCalls + 1) - 1e-9);
 });

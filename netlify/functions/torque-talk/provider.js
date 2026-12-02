@@ -50,11 +50,18 @@ async function callModel(cfg, fetchImpl, { instructions, input, allowTools }) {
   if (!j || !Array.isArray(j.output)) throw new ProviderError('provider_shape');
   const u = j.usage || {};
   const valid = Number.isInteger(u.input_tokens) && u.input_tokens >= 0 && Number.isInteger(u.output_tokens) && u.output_tokens >= 0;
-  const usage = { valid, input: valid ? u.input_tokens : 0, output: valid ? u.output_tokens : 0 };
+  const rt = u.output_tokens_details && u.output_tokens_details.reasoning_tokens;
+  const usage = { valid, input: valid ? u.input_tokens : 0, output: valid ? u.output_tokens : 0,
+    reasoning: Number.isInteger(rt) && rt >= 0 ? rt : null };
+  // B3: native Responses API completion status. Only 'completed' output may be used as-is. 'incomplete' (e.g. reason
+  // max_output_tokens or content_filter) means the text or tool-call arguments may be cut off; any other or missing status is
+  // not a usable answer. Usage is still returned so the turn's cost is settled.
+  const status = typeof j.status === 'string' ? j.status : 'missing';
+  const reason = j.incomplete_details && typeof j.incomplete_details.reason === 'string' ? j.incomplete_details.reason.slice(0, 40) : null;
   const calls = j.output.filter(o => o.type === 'function_call');
   const text = j.output.filter(o => o.type === 'message').flatMap(o => o.content || [])
     .filter(c => c.type === 'output_text').map(c => c.text).join('').trim();
-  return { calls, text, usage, raw: j.output };
+  return { calls, text, usage, status, incompleteReason: reason, raw: j.output };
 }
 
 module.exports = { callModel, TOOLS, ProviderError, OPENAI_URL };

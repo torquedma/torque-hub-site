@@ -14,6 +14,7 @@ const REPLIES = {
   fallback: "Sorry, I can't answer that right now. The listing details on this page are the best source, or use the Call button to reach the seller.",
   limit: 'Torque Talk has reached its limit for now. Please try again later, or use the Call button on this page.',
   unavailable: 'Torque Talk is unavailable right now. Please use the Call button on this page.',
+  incomplete: 'My answer ran longer than I can show here. Please ask again a little more specifically, for example with a budget or the body type you need.',
 };
 
 function luhn(digits) {

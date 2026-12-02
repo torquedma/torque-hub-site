@@ -58,7 +58,7 @@ function loadConfig(env = process.env) {
     openaiKey: env.TORQUE_TALK_OPENAI_KEY || '',
     priceInPerM: num(env, 'TORQUE_TALK_PRICE_IN_PER_M', NaN, 0.000001, 100),
     priceOutPerM: num(env, 'TORQUE_TALK_PRICE_OUT_PER_M', NaN, 0.000001, 400),
-    maxOutputTokens: num(env, 'TORQUE_TALK_MAX_OUTPUT_TOKENS', 600, 50, 2000),
+    maxOutputTokens: num(env, 'TORQUE_TALK_MAX_OUTPUT_TOKENS', 1500, 50, 2000),   // B3: 600 → 1,500 (B2 Q3 cut off at 600; reserve $0.0070/turn)
     maxInputTokens: num(env, 'TORQUE_TALK_MAX_INPUT_TOKENS', 10000, 1000, 32000),   // B4: 8,000 → 10,000 (A5 replay; reserve $0.0052/turn)
     maxInputChars: num(env, 'TORQUE_TALK_MAX_INPUT_CHARS', 1500, 50, 4000),
     historyTurns: num(env, 'TORQUE_TALK_HISTORY_TURNS', 4, 0, 20),   // question/answer pairs the model sees (B1)

@@ -29,8 +29,8 @@ const ENV = {
 const CFG = loadConfig(ENV).cfg;
 
 function resp(status, body) { return { ok: status >= 200 && status < 300, status, json: async () => body }; }
-function msg(text) { return { output: [{ type: 'message', content: [{ type: 'output_text', text }] }], usage: { input_tokens: 900, output_tokens: 60 } }; }
-function toolCall(name, args, id = 'call_1') { return { output: [{ type: 'function_call', name, arguments: JSON.stringify(args), call_id: id }], usage: { input_tokens: 800, output_tokens: 20 } }; }
+function msg(text) { return { output: [{ type: 'message', content: [{ type: 'output_text', text }] }], status: 'completed', usage: { input_tokens: 900, output_tokens: 60 } }; }
+function toolCall(name, args, id = 'call_1') { return { output: [{ type: 'function_call', name, arguments: JSON.stringify(args), call_id: id }], status: 'completed', usage: { input_tokens: 800, output_tokens: 20 } }; }
 const NULLS = { keyword: null, make: null, category: null, year_min: null, year_max: null, price_min: null, price_max: null, mileage_max: null };
 
 // PostgREST mock honouring select / eq / order=stock.asc / limit / offset over a given row set (public contract enforced).
@@ -199,18 +199,19 @@ test('B1-B2 description caps: page unit 900 chars, a second unit looked up by st
 
 // ---------- safeguards unchanged ----------
 test('B1-S1 reservation formula unchanged: reserve = (maxToolCalls + 1) x per-call worst case at the input bound', () => {
-  assert.ok(Math.abs(perCallWorstUsd(CFG) - (CFG.maxInputTokens * 0.10 + 600 * 0.50) / 1e6) < 1e-12);
+  assert.ok(Math.abs(perCallWorstUsd(CFG) - (CFG.maxInputTokens * 0.10 + 1500 * 0.50) / 1e6) < 1e-12);
   assert.equal(turnReserveUsd(CFG), Math.ceil(perCallWorstUsd(CFG) * (CFG.maxToolCalls + 1) * 1e6) / 1e6);
 });
 
-test('B1-S1b B4 limit reconciliation: default input bound 10,000 → $0.0013 per call, $0.0052 per turn (4 calls); env override still honoured', () => {
+test('B1-S1b limit reconciliation (B3: output 1,500): default input bound 10,000 → $0.00175 per call, $0.0070 per turn (4 calls); env override still honoured', () => {
   assert.equal(CFG.maxInputTokens, 10000);
   assert.equal(CFG.maxToolCalls, 3);
-  assert.ok(Math.abs(perCallWorstUsd(CFG) - 0.0013) < 1e-12);
-  assert.equal(turnReserveUsd(CFG), 0.0052);
+  assert.equal(CFG.maxOutputTokens, 1500);
+  assert.ok(Math.abs(perCallWorstUsd(CFG) - 0.00175) < 1e-12);
+  assert.equal(turnReserveUsd(CFG), 0.007);
   assert.ok(turnReserveUsd(CFG) <= 0.05, 'within the ledger max reservation ($0.05)');
   const c8 = loadConfig(Object.assign({}, ENV, { TORQUE_TALK_MAX_INPUT_TOKENS: '8000' })).cfg;
-  assert.equal(turnReserveUsd(c8), 0.0044);
+  assert.equal(turnReserveUsd(c8), 0.0062);
 });
 
 test('B1-S2 instructions keep grounding, privacy, valuation and finance limits; search tool is strict', () => {

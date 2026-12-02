@@ -20,7 +20,7 @@ function instructionsFor(stock) {
     'Unit facts: state a fact about a specific unit (specs, condition, history, availability, price) only if it appears in the listing facts or a tool result this conversation. If it does not, say the listing does not state it and suggest confirming with the dealer.',
     'General knowledge: you may explain general commercial truck, trailer and equipment knowledge in plain words, such as what a spec or term means, why it matters, typical uses, body and upfit fit, and what to inspect. Keep it general and never present it as a fact about this unit.',
     'When asked why or how, answer it directly first in one or two plain sentences, then say what to verify on this unit.',
-    'Buyer needs: when a buyer describes what they need (a use, a body type, a budget, a size), call search_inventory with their use and any body type as the keyword and their stated limits (budget, year, miles) as filters. Recommend three to five suitable live units when available, by stock number, year, make, model, body and price, with one short reason each tied to their need. Base suitability only on listing facts and general knowledge of the body type; never claim a unit fits beyond what its facts show. If only one or two suitable units exist, say so plainly. If nothing matches, say so and suggest how to widen the search (budget, year, body type).',
+    'Buyer needs: when a buyer describes what they need (a use, a body type, a budget, a size), call search_inventory with their use and any body type as the keyword and their stated limits (budget, year, miles) as filters. Recommend three to five suitable live units when available, by stock number, year, make, model, body and price, with one short reason each tied to their need. Base suitability only on listing facts and general knowledge of the body type; never claim a unit fits beyond what its facts show. For someone starting a business or on a tight budget, put affordable units that are ready to work as listed (body already fitted) first. If you include a cab and chassis, or a unit that needs a body, upfit or other setup before it can do the job, say so plainly and that it adds cost. If only one or two suitable units exist, say so plainly. If nothing matches, say so and suggest how to widen the search (budget, year, body type).',
     'Use the earlier conversation; refer back to what was already said instead of repeating it.',
     'Tone: a helpful, honest commercial truck salesperson. Plain text; for several units use one "- " line each. Under 120 words, or under 170 words when recommending units. Never show web addresses or site paths; to reach the seller, point to the Call button on the page.',
     'Do not give values, appraisals, trade-in figures or opinions of what anything is worth, and avoid the words worth, value and appraisal. Do not discuss rates, payments, credit, financing or approvals; point to the Get Pre-Approved button on the page instead.',
@@ -129,7 +129,7 @@ function makeHandler(deps = {}) {
     input.push({ role: 'user', content: g.text });
     // usage.valid stays true only while every provider call returned well-formed usage. Any attempted call without it
     // (malformed reply, timeout, error) makes the turn's cost unknowable: no further calls, and the full reservation is kept.
-    const usage = { valid: true, input: 0, output: 0 };
+    const usage = { valid: true, input: 0, output: 0, reasoning: 0, reasoningKnown: true };
     const perCall = perCallWorstUsd(cfg);
     const instructions = instructionsFor(stock);
     // v3 (M2) billable-input bound: provider tokens ≤ UTF-8 bytes of what is sent (byte-level BPE: every token covers ≥ 1 byte)
@@ -141,7 +141,7 @@ function makeHandler(deps = {}) {
     const inputBound = () => overheadBytes + Buffer.byteLength(JSON.stringify(input));
     // Oldest history is dropped first (pairs) until the first call fits; the current question and listing facts are never dropped.
     while (inputBound() > cfg.maxInputTokens && input.length > 2) input.splice(1, Math.min(2, input.length - 2));
-    let spent = 0, toolCalls = 0, reply = null, outcome = 'ok', reason;
+    let spent = 0, toolCalls = 0, reply = null, outcome = 'ok', reason, finalStatus = null, incompleteReason = null;
     try {
       for (let round = 0; round <= cfg.maxToolCalls; round++) {
         if (inputBound() > cfg.maxInputTokens || spent + perCall > reserveUsd + 1e-9) { outcome = 'fallback'; reason = 'budget_bound'; break; }
@@ -150,7 +150,16 @@ function makeHandler(deps = {}) {
         catch (e) { usage.valid = false; throw e; }
         if (!r.usage.valid) { usage.valid = false; outcome = 'fallback'; reason = 'usage_missing'; break; }
         usage.input += r.usage.input; usage.output += r.usage.output;
+        if (r.usage.reasoning === null) usage.reasoningKnown = false; else usage.reasoning += r.usage.reasoning;
         spent = costUsd(cfg, usage.input, usage.output);
+        // B3: native completion status. A non-completed response is never shown or acted on (its text or tool arguments
+        // may be cut off). No retry: the turn ends with the incomplete reply below.
+        finalStatus = r.status; incompleteReason = r.incompleteReason;
+        if (r.status !== 'completed') {
+          outcome = 'fallback';
+          reason = r.status === 'incomplete' ? 'incomplete_' + (r.incompleteReason || 'unknown') : 'status_' + r.status;
+          break;
+        }
         if (!r.calls.length) { reply = r.text; break; }
         for (const c of r.calls) {
           if (toolCalls >= cfg.maxToolCalls) break;
@@ -178,14 +187,16 @@ function makeHandler(deps = {}) {
       const og = outputGuard(reply, allowedPrices);
       if (!og.ok) { reply = null; outcome = 'refused'; reason = 'output_' + og.why; }
     } else if (outcome === 'ok') { outcome = 'fallback'; reason = reason || 'no_text'; }
-    const finalReply = reply !== null ? reply : REPLIES.fallback;
+    const finalReply = reply !== null ? reply
+      : (reason && reason.startsWith('incomplete_max_output_tokens') ? REPLIES.incomplete : REPLIES.fallback);
 
     // Actual cost is reported unclamped; an overrun is recorded by the ledger, never hidden.
     await ledger.settle(cfg, ledgerPool, res.reservation, usage, spent, outcome);
     return finish(200, finalReply, outcome, {
       userAccepted: true,
       meta: { reason, usage_valid: usage.valid, overrun: usage.valid && spent > reserveUsd, in_tok: usage.input, out_tok: usage.output,
-        cost_usd: Math.round(spent * 1e6) / 1e6, tools: toolCalls },
+        cost_usd: Math.round(spent * 1e6) / 1e6, tools: toolCalls,
+        status: finalStatus, incomplete_reason: incompleteReason, reasoning_tok: usage.reasoningKnown ? usage.reasoning : null },
     });
   };
 }
