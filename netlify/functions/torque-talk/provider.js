@@ -12,12 +12,14 @@ const TOOLS = [
   },
   {
     type: 'function', name: 'search_inventory', strict: true,
-    description: 'Up to 5 live listings matching simple filters. Use null for unused filters.',
+    description: 'Search every live listing on the marketplace. Returns up to 5 best matches (keyword matches first, then lowest price) and the total number of matches. Use null for unused filters. keyword: body or use words such as dump, flatbed, box, bucket, landscape, reefer, tractor.',
     parameters: {
-      type: 'object', additionalProperties: false, required: ['make', 'category', 'year_min', 'year_max', 'price_max'],
+      type: 'object', additionalProperties: false,
+      required: ['keyword', 'make', 'category', 'year_min', 'year_max', 'price_min', 'price_max', 'mileage_max'],
       properties: {
-        make: { type: ['string', 'null'] }, category: { type: ['string', 'null'] },
-        year_min: { type: ['integer', 'null'] }, year_max: { type: ['integer', 'null'] }, price_max: { type: ['integer', 'null'] },
+        keyword: { type: ['string', 'null'] }, make: { type: ['string', 'null'] }, category: { type: ['string', 'null'] },
+        year_min: { type: ['integer', 'null'] }, year_max: { type: ['integer', 'null'] },
+        price_min: { type: ['integer', 'null'] }, price_max: { type: ['integer', 'null'] }, mileage_max: { type: ['integer', 'null'] },
       },
     },
   },

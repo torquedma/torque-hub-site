@@ -55,13 +55,13 @@ function mockWorld(opts = {}) {
       if (!cols.every(c => publicData.PUBLIC_CONTRACT.includes(c))) return resp(401, { message: 'permission denied for column' });
       let rows = ROWS.slice();
       for (const [k, v] of p.entries()) {
-        if (k === 'select' || k === 'limit') continue;
+        if (k === 'select' || k === 'limit' || k === 'offset' || k === 'order') continue;
         const [op, val] = [v.slice(0, v.indexOf('.')), decodeURIComponent(v.slice(v.indexOf('.') + 1))];
         rows = rows.filter(r => op === 'eq' ? String(r[k]) === val : op === 'ilike' ? String(r[k]).toLowerCase() === val.toLowerCase()
           : op === 'gte' ? Number(r[k]) >= Number(val) : op === 'lte' ? Number(r[k]) <= Number(val) : false);
       }
       if (opts.restFail) return resp(500, { message: 'boom' });
-      rows = rows.slice(0, Number(p.get('limit') || 1000)).map(r => Object.fromEntries(cols.map(c => [c, r[c]])));
+      rows = rows.slice(Number(p.get('offset') || 0), Number(p.get('offset') || 0) + Number(p.get('limit') || 1000)).map(r => Object.fromEntries(cols.map(c => [c, r[c]])));
       return resp(200, rows);
     }
     if (u.pathname.startsWith('/rest/v1/rpc/')) throw new Error('v2 must not call any PostgREST RPC');
@@ -104,8 +104,9 @@ test('N-F1 reply prices must equal a tool-returned price this turn; phones/forei
 });
 
 test('N-F2 (offline part) instructions forbid asserting facts not in tool output — live check is G8', () => {
-  assert.match(instructionsFor('X-1'), /Answer only from listing facts/);
+  assert.match(instructionsFor('X-1'), /only if it appears in the listing facts or a tool result/);
   assert.match(instructionsFor('X-1'), /does not state it/);
+  assert.match(instructionsFor('X-1'), /never present it as a fact about this unit/);
 });
 
 test('N-F3 sold or departed page stock → "no longer listed", zero ledger and provider calls', async () => {
@@ -136,12 +137,12 @@ function directFetch() { // adapter-level PostgREST mock (same rules as mockWorl
     if (!cols.every(c => publicData.PUBLIC_CONTRACT.includes(c))) return resp(401, {});
     let rows = ROWS.slice();
     for (const [k, v] of p.entries()) {
-      if (k === 'select' || k === 'limit') continue;
+      if (k === 'select' || k === 'limit' || k === 'offset' || k === 'order') continue;
       const op = v.slice(0, v.indexOf('.')); const val = decodeURIComponent(v.slice(v.indexOf('.') + 1));
       rows = rows.filter(r => op === 'eq' ? String(r[k]) === val : op === 'ilike' ? String(r[k]).toLowerCase() === val.toLowerCase()
         : op === 'gte' ? Number(r[k]) >= Number(val) : op === 'lte' ? Number(r[k]) <= Number(val) : false);
     }
-    return resp(200, rows.slice(0, Number(p.get('limit') || 1000)).map(r => Object.fromEntries(cols.map(c => [c, r[c]]))));
+    return resp(200, rows.slice(Number(p.get('offset') || 0), Number(p.get('offset') || 0) + Number(p.get('limit') || 1000)).map(r => Object.fromEntries(cols.map(c => [c, r[c]]))));
   };
 }
 
@@ -167,8 +168,10 @@ test('N-S2 replies revealing instructions/config/internal names are blocked', as
     assert.equal(J(r).reply, REPLIES.fallback, bad);
   }
 });
-test('N-S3 (offline part) instructions require a short refusal + browse link for off-topic — live check is G8', () => {
-  assert.match(instructionsFor('X-1'), /only help with listings on this site and suggest browsing \/inventory/);
+test('N-S3 (offline part) instructions require a short refusal for off-topic and no raw site paths — live check is G8', () => {
+  assert.match(instructionsFor('X-1'), /briefly say you can only help with those/);
+  assert.match(instructionsFor('X-1'), /Never show web addresses or site paths/);
+  assert.doesNotMatch(instructionsFor('X-1'), /\/inventory/);
 });
 
 // ---------- N-V: valuation ----------

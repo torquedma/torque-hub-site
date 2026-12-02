@@ -59,9 +59,9 @@ function loadConfig(env = process.env) {
     priceInPerM: num(env, 'TORQUE_TALK_PRICE_IN_PER_M', NaN, 0.000001, 100),
     priceOutPerM: num(env, 'TORQUE_TALK_PRICE_OUT_PER_M', NaN, 0.000001, 400),
     maxOutputTokens: num(env, 'TORQUE_TALK_MAX_OUTPUT_TOKENS', 600, 50, 2000),
-    maxInputTokens: num(env, 'TORQUE_TALK_MAX_INPUT_TOKENS', 8000, 1000, 32000),
+    maxInputTokens: num(env, 'TORQUE_TALK_MAX_INPUT_TOKENS', 10000, 1000, 32000),   // B4: 8,000 → 10,000 (A5 replay; reserve $0.0052/turn)
     maxInputChars: num(env, 'TORQUE_TALK_MAX_INPUT_CHARS', 1500, 50, 4000),
-    historyTurns: num(env, 'TORQUE_TALK_HISTORY_TURNS', 8, 0, 20),
+    historyTurns: num(env, 'TORQUE_TALK_HISTORY_TURNS', 4, 0, 20),   // question/answer pairs the model sees (B1)
     maxToolCalls: num(env, 'TORQUE_TALK_MAX_TOOL_CALLS', 3, 0, 5),
     providerTimeoutMs: num(env, 'TORQUE_TALK_PROVIDER_TIMEOUT_MS', 15000, 1000, 60000),
     turnSecret: env.TORQUE_TALK_TURN_SECRET || '',

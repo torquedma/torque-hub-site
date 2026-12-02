@@ -10,7 +10,7 @@ const REPLIES = {
   finance: "I can't discuss rates, payments or approvals. For financing, use the Get Pre-Approved button on this page.",
   tooLong: 'Please shorten your question and try again.',
   empty: 'Please type a question about this listing.',
-  notListed: 'This unit is no longer listed. You can browse current inventory at /inventory.',
+  notListed: "This unit is no longer listed. Tell me what you're looking for and I can suggest similar trucks that are.",
   fallback: "Sorry, I can't answer that right now. The listing details on this page are the best source, or use the Call button to reach the seller.",
   limit: 'Torque Talk has reached its limit for now. Please try again later, or use the Call button on this page.',
   unavailable: 'Torque Talk is unavailable right now. Please use the Call button on this page.',
