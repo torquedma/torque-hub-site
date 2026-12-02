@@ -1,4 +1,5 @@
-/* Torque Talk VDP widget — release 1.2 (Owner-approved dynamic interface). A permanently visible "Torque Talk" message bar in
+/* Torque Talk VDP widget — release 1.3 (B2: conversation panel styled as a Walkaround info card; card-style reply formatting).
+   Release 1.2 (Owner-approved dynamic interface): A permanently visible "Torque Talk" message bar in
    the VDP headline (dark, subtle conversation icon, faded placeholder chosen from the listing's existing inventory
    classification). Typing a question and sending opens the conversation panel (desktop) or bottom sheet (mobile).
    No floating launcher. No forms, no contact fields. All text is inserted with textContent (no HTML injection). Hidden
@@ -103,28 +104,73 @@
     '#tt-bar-send:hover,#tt-send:hover{background:#f97316;color:#fff}' +
     '#tt-bar-send:disabled,#tt-send:disabled{opacity:.5;cursor:default}' +
     '#tt-bar-send:focus-visible,#tt-send:focus-visible,#tt-close:focus-visible{outline:2px solid #f97316;outline-offset:2px}' +
-    // Conversation panel (dark, native)
-    '#tt-panel{position:fixed;right:24px;top:96px;z-index:10000;width:400px;max-width:calc(100vw - 32px);max-height:calc(100vh - 120px);' +
-      'display:flex;flex-direction:column;background:#0f1626;color:#e2e8f0;border:1px solid rgba(255,255,255,.10);border-radius:16px;' +
-      'box-shadow:0 24px 60px rgba(0,0,0,.55);font:14px/1.5 system-ui,sans-serif;overflow:hidden}' +
+    // Conversation panel — styled as a Walkaround info card (release 1.3, Owner direction): bright cool-white card, 2px Torque-blue
+    // border, deep-navy text, blue uppercase card head with a blue-tinted divider, compact 13–14px body, blue bullets (the page's
+    // --wa-* tokens, with the same values as fallbacks).
+    '#tt-panel{position:fixed;right:24px;top:96px;z-index:10000;width:420px;max-width:calc(100vw - 32px);max-height:calc(100vh - 120px);' +
+      'display:flex;flex-direction:column;background:var(--wa-card-bg,#FAFBFC);color:var(--wa-card-ink,#111827);' +
+      'border:2px solid var(--wa-blue,#2563A8);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.45);' +
+      'font:14px/1.55 "Barlow",system-ui,sans-serif;overflow:hidden}' +
     '#tt-panel[hidden]{display:none}' +
-    '#tt-head{display:flex;align-items:center;justify-content:space-between;padding:10px 8px 10px 16px;border-bottom:1px solid rgba(255,255,255,.08)}' +
-    '#tt-title{display:flex;align-items:center;gap:8px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:12px;color:#f97316}' +
-    '#tt-title svg{color:#94a3b8}' +
-    '#tt-close{min-width:44px;min-height:44px;border:0;background:transparent;color:#94a3b8;font-size:22px;cursor:pointer}' +
-    '#tt-notice{font-size:11.5px;color:#64748b;margin:0;padding:10px 16px 0}' +
-    '#tt-log{flex:1;overflow-y:auto;padding:8px 16px;min-height:120px}' +
-    '#tt-log p{margin:8px 0;padding:9px 12px;border-radius:12px;white-space:pre-wrap}' +
-    '.tt-user{background:rgba(249,115,22,.14);color:#fde7d6;margin-left:36px!important}' +
-    '.tt-assistant{background:#162033;color:#e2e8f0;margin-right:36px!important}' +
+    '#tt-head{display:flex;align-items:center;justify-content:space-between;padding:6px 6px 6px 18px;border-bottom:1px solid var(--wa-card-line,rgba(37,99,168,.22))}' +
+    '#tt-title{display:flex;align-items:center;gap:8px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;font-size:13px;color:var(--wa-blue,#2563A8)}' +
+    '#tt-close{min-width:44px;min-height:44px;border:0;background:transparent;color:#64748b;font-size:22px;cursor:pointer}' +
+    '#tt-close:hover{color:var(--wa-blue,#2563A8)}' +
+    '#tt-notice{font-size:11.5px;line-height:1.45;color:#64748b;margin:0;padding:10px 18px 0}' +
+    '#tt-log{flex:1;overflow-y:auto;padding:6px 18px 10px;min-height:120px}' +
+    '.tt-user{margin:12px 0 0 auto;max-width:85%;width:fit-content;padding:8px 12px;border-radius:12px;background:rgba(37,99,168,.08);' +
+      'border:1px solid var(--wa-card-line,rgba(37,99,168,.22));font-weight:600;font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere}' +
+    '.tt-assistant{margin:10px 0 0;padding:2px 0 10px 12px;border-left:3px solid var(--wa-blue,#2563A8);font-size:13.5px;line-height:1.55;overflow-wrap:anywhere}' +
+    '.tt-assistant p{margin:0 0 6px}.tt-assistant p:last-child{margin-bottom:0}' +
+    '.tt-assistant ul{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:4px}' +
+    '.tt-assistant li{position:relative;padding-left:16px}' +
+    '.tt-assistant li::before{content:"\\2022";position:absolute;left:2px;color:var(--wa-blue,#2563A8);font-weight:800}' +
+    '.tt-assistant strong{font-weight:800;color:var(--wa-card-ink,#111827)}' +
     '.tt-pending{color:#64748b;font-style:italic}' +
-    '#tt-form{display:flex;gap:8px;align-items:flex-end;padding:10px 12px 14px;border-top:1px solid rgba(255,255,255,.08)}' +
-    '#tt-input{flex:1;box-sizing:border-box;min-height:44px;max-height:120px;resize:none;padding:11px 12px;border:1px solid rgba(255,255,255,.12);' +
-      'border-radius:12px;font:15px/1.4 system-ui,sans-serif;color:#f1f5f9;background:#0a0f1a;outline:0}' +
-    '#tt-input:focus{border-color:rgba(249,115,22,.65)}' +
+    '#tt-form{display:flex;gap:8px;align-items:flex-end;padding:10px 12px 14px;border-top:1px solid var(--wa-card-line,rgba(37,99,168,.22))}' +
+    '#tt-input{flex:1;box-sizing:border-box;min-height:44px;max-height:120px;resize:none;padding:11px 12px;border:1px solid rgba(37,99,168,.30);' +
+      'border-radius:12px;font:15px/1.4 "Barlow",system-ui,sans-serif;color:var(--wa-card-ink,#111827);background:#fff;outline:0}' +
+    '#tt-input:focus{border-color:var(--wa-blue,#2563A8);box-shadow:0 0 0 3px rgba(37,99,168,.15)}' +
+    '#tt-send{background:rgba(37,99,168,.10);color:var(--wa-blue,#2563A8)}#tt-send:hover{background:var(--wa-blue,#2563A8);color:#fff}' +
+    '#tt-send:focus-visible,#tt-close:focus-visible{outline-color:var(--wa-blue,#2563A8)}' +
     '@media (max-width:640px){#tt-bar{max-width:100%;flex-wrap:wrap;row-gap:0;padding:8px 6px 4px 12px}' +
       '#tt-brand{flex-basis:100%;font-size:10.5px}#tt-bar-input,#tt-input{font-size:16px}' +
-      '#tt-panel{left:0;right:0;top:auto;bottom:0;width:100%;max-width:100%;max-height:85vh;border-radius:18px 18px 0 0}}';
+      '#tt-panel{left:0;right:0;top:auto;bottom:0;width:100%;max-width:100%;max-height:85vh;border-radius:18px 18px 0 0;border-bottom:0}' +
+      '#tt-head{padding-left:16px}#tt-title{font-size:15px;letter-spacing:.055em}#tt-log{padding:4px 16px 10px}' +
+      '.tt-assistant,.tt-user{font-size:13px}.tt-assistant{line-height:1.42}}';
+
+  // Reply formatting (release 1.3): plain-text replies become card-style paragraphs and blue-bulleted lists, and **bold**
+  // spans become <strong>. Built only with createElement + textContent — never HTML strings — so no markup in a reply can
+  // render or execute. Lines starting "- ", "* " or "• " are list items; "### x" headings are shown as bold text.
+  var BULLET_RE = /^\s*(?:[-*•])\s+(.*)$/;
+  function appendInline(parent, text) {
+    var parts = String(text).split(/\*\*(.+?)\*\*/);
+    for (var i = 0; i < parts.length; i++) {
+      if (!parts[i]) continue;
+      if (i % 2 === 1) { var s = document.createElement('strong'); s.textContent = parts[i]; parent.appendChild(s); }
+      else parent.appendChild(document.createTextNode(parts[i]));
+    }
+  }
+  function formatReply(text) {
+    var frag = document.createDocumentFragment();
+    var list = null, para = null;
+    String(text || '').split(/\r?\n/).forEach(function (raw) {
+      var ln = raw.replace(/^\s*#{1,6}\s+(.*)$/, '**$1**');
+      var m = BULLET_RE.exec(ln);
+      if (m) {
+        para = null;
+        if (!list) { list = document.createElement('ul'); frag.appendChild(list); }
+        var li = document.createElement('li'); appendInline(li, m[1]); list.appendChild(li);
+      } else if (!ln.trim()) {
+        list = null; para = null;
+      } else {
+        list = null;
+        if (!para) { para = document.createElement('p'); frag.appendChild(para); } else para.appendChild(document.createTextNode(' '));
+        appendInline(para, ln.trim());
+      }
+    });
+    return frag;
+  }
 
   function mount(slot, stock, pass) {
     var style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
@@ -162,7 +208,12 @@
     slot.appendChild(bar);
     document.body.appendChild(panel);
 
-    function line(role, text) { var p = h('p', { 'class': 'tt-' + role }, text); log.appendChild(p); log.scrollTop = log.scrollHeight; return p; }
+    function line(role, text) {
+      var el;
+      if (role === 'assistant') { el = h('div', { 'class': 'tt-assistant' }); el.appendChild(formatReply(text)); }
+      else el = h('p', { 'class': 'tt-' + role }, text);
+      log.appendChild(el); log.scrollTop = log.scrollHeight; return el;
+    }
     function hideAll() { bar.remove(); panel.remove(); }
     function setOpen(open) {
       if (open) panel.removeAttribute('hidden'); else panel.setAttribute('hidden', '');

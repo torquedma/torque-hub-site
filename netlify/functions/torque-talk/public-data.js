@@ -115,12 +115,47 @@ async function allLiveRows(cfg, fetchImpl) {
 
 function words(s) { return String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 2); }
 
+// B2: buyer uses → suitable body words. A buyer's use ("landscaping") is not a body type, so matching it literally against
+// body fields finds almost nothing. Each use becomes ONE search concept satisfied by any of its body words. These are
+// starting points for suitable units, not a guarantee that every match suits the job (the model must still stay within
+// listing facts).
+const USE_BODIES = {
+  landscape: ['dump', 'flatbed', 'stake', 'landscape', 'box'],
+  tree: ['bucket', 'chipper', 'chip', 'dump'],
+  equipment_hauling: ['equipment', 'lowboy', 'flatbed', 'deckover', 'tilt', 'dovetail'],
+};
+const USE_WORDS = {
+  landscape: 'landscape', landscaping: 'landscape', landscaper: 'landscape', landscapers: 'landscape', lawn: 'landscape', mulch: 'landscape',
+  tree: 'tree', trees: 'tree', arborist: 'tree', arborists: 'tree', trimming: 'tree',
+};
+const HAUL_WORDS = new Set(['haul', 'hauling', 'transport', 'transporting', 'move', 'moving']);
+
+// Keyword → concepts. Each concept is a set of body words; a unit scores one point per concept it satisfies.
+function keywordConcepts(keyword) {
+  const ws = [...new Set(words(keyword))];
+  const concepts = [];
+  const used = new Set();
+  if (ws.includes('equipment') && ws.some(w => HAUL_WORDS.has(w))) {
+    concepts.push(new Set(USE_BODIES.equipment_hauling));
+    used.add('equipment'); ws.filter(w => HAUL_WORDS.has(w)).forEach(w => used.add(w));
+  }
+  const useSeen = new Set();
+  for (const w of ws) {
+    if (used.has(w)) continue;
+    const use = USE_WORDS[w];
+    if (use) { if (!useSeen.has(use)) { useSeen.add(use); concepts.push(new Set(USE_BODIES[use])); } continue; }
+    concepts.push(new Set([w]));
+  }
+  return concepts;
+}
+
 // Up to 5 matching live, priced units from the whole marketplace (A2/B3). Filtering, keyword matching and ordering happen
-// here on parsed values (the public price, year and mileage columns are text). Keyword words are matched against make,
-// model, trim, category and subcategory; units matching more words rank first, then lower price. Results are compact.
+// here on parsed values (the public price, year and mileage columns are text). Keyword concepts (plain words, or a buyer's
+// use expanded to suitable body words — B2) are matched against make, model, trim, category and subcategory; units matching
+// more concepts rank first, then lower price. Results are compact.
 async function searchInventory(cfg, fetchImpl, filters) {
   const f = cleanFilters(filters);
-  const kw = f.keyword ? [...new Set(words(f.keyword))] : [];
+  const kw = f.keyword ? keywordConcepts(f.keyword) : [];
   const lc = v => String(v || '').toLowerCase();
   const scored = [];
   for (const r of await allLiveRows(cfg, fetchImpl)) {
@@ -138,7 +173,7 @@ async function searchInventory(cfg, fetchImpl, filters) {
     let score = 0;
     if (kw.length) {
       const hay = new Set(words([r.make, r.model, r.trim, r.category, r.subcategory].join(' ')));
-      score = kw.filter(w => hay.has(w)).length;
+      score = kw.filter(c => [...c].some(w => hay.has(w))).length;
       if (score === 0) continue;
     }
     scored.push({ r, price, year, miles, score });
@@ -154,5 +189,5 @@ async function searchInventory(cfg, fetchImpl, filters) {
   return { filters: f, total_matches: scored.length, results };
 }
 
-module.exports = { PUBLIC_CONTRACT, LISTING_COLUMNS, SEARCH_COLUMNS, STOCK_RE, DESCRIPTION_MAX, OTHER_DESCRIPTION_MAX, getListing, searchInventory,
+module.exports = { PUBLIC_CONTRACT, LISTING_COLUMNS, SEARCH_COLUMNS, STOCK_RE, DESCRIPTION_MAX, OTHER_DESCRIPTION_MAX, getListing, searchInventory, keywordConcepts, USE_BODIES,
   cleanFilters, parsePrice, parseCount, PublicDataError };

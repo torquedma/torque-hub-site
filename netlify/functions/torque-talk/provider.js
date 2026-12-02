@@ -12,7 +12,7 @@ const TOOLS = [
   },
   {
     type: 'function', name: 'search_inventory', strict: true,
-    description: 'Search every live listing on the marketplace. Returns up to 5 best matches (keyword matches first, then lowest price) and the total number of matches. Use null for unused filters. keyword: body or use words such as dump, flatbed, box, bucket, landscape, reefer, tractor.',
+    description: 'Search every live listing on the marketplace. Returns up to 5 best matches (keyword matches first, then lowest price) and the total number of matches. Use null for unused filters. keyword: body words (dump, flatbed, box, bucket, reefer, tractor) and/or the buyer\'s use (landscaping, tree service, equipment hauling); a use is expanded to suitable body types. Keep the buyer\'s budget and other stated limits in the filters.',
     parameters: {
       type: 'object', additionalProperties: false,
       required: ['keyword', 'make', 'category', 'year_min', 'year_max', 'price_min', 'price_max', 'mileage_max'],
