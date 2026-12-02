@@ -5,6 +5,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.105.0",
+    "pg": "8.13.1",
     "resend": "^4.0.0"
   }
 }
