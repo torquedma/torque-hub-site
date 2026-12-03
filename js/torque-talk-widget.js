@@ -93,8 +93,8 @@
   var CSS =
     // Inline bar (always visible once enabled)
     '#tt-bar{display:flex;align-items:center;gap:10px;margin-top:12px;max-width:640px;min-height:48px;padding:4px 6px 4px 14px;' +
-      'background:#0f1626;border:1px solid rgba(255,255,255,.10);border-radius:14px;box-sizing:border-box;transition:border-color .2s,box-shadow .2s}' +
-    '#tt-bar:focus-within{border-color:rgba(249,115,22,.65);box-shadow:0 0 0 3px rgba(249,115,22,.15)}' +
+      'background:#0f1626;border:2px solid var(--wa-blue,#2563A8);border-radius:var(--radius,14px);box-sizing:border-box;transition:border-color .2s,box-shadow .2s}' +   // B5-C: Walkaround-card trim (Owner, Chief 1)
+    '#tt-bar:focus-within{border-color:var(--wa-blue,#2563A8);box-shadow:0 0 0 3px rgba(37,99,168,.25)}' +
     '#tt-brand{display:flex;align-items:center;gap:6px;color:#f97316;font:800 11px/1 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}' +
     '#tt-brand svg{color:#94a3b8}' +
     '#tt-bar-input{flex:1;min-width:0;height:40px;border:0;outline:0;background:transparent;color:#f1f5f9;font:15px/1.3 system-ui,sans-serif}' +
