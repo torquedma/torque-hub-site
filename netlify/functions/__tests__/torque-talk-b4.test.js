@@ -109,7 +109,7 @@ test('B4-K1b Walkaround edge cases: abstention / malformed / empty → none; not
   for (const bi of [null, undefined, 'text', [], {}, { torque_take: [] }, { decision_factors: { makes_it_a_walk: ['x'] } }]) assert.equal(publicData.walkaroundOf(bi), null, JSON.stringify(bi));
   assert.deepEqual(publicData.walkaroundOf({ decision_factors: { makes_it_a_yes_footer: 'note only' }, torque_take: ['t'] }), { torque_take: ['t'] });
   const big = publicData.walkaroundOf({ torque_take: ['x'.repeat(5000)], decision_factors: { makes_it_a_yes: Array.from({ length: 12 }, (_, i) => 'c' + i) } });
-  assert.equal(big.torque_take[0].length, 1500); assert.equal(big.buyer_checklist.length, 8);
+  assert.equal(big.torque_take[0].length, 2000); assert.equal(big.buyer_checklist.length, 8);   // B4.1: text cap 2,000
   assert.deepEqual(publicData.walkaroundOf({ torque_take: [' ', 7, 'kept'] }), { torque_take: ['kept'] });
 });
 

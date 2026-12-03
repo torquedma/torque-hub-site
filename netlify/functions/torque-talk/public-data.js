@@ -22,7 +22,11 @@ const TEXT_FILTER_RE = /^[A-Za-z0-9 &/-]{1,40}$/;
 // limit only, well above any live description; it no longer trims content to save tokens.
 const DESCRIPTION_MAX = 6000;
 // B4: published Walkaround limits (live maxima on 2026-12-02: 2 Torque Take paragraphs, 6 checklist items).
-const WALK_TEXT_MAX = 1500, WALK_ITEMS_MAX = 8;
+// B4.1 (Chief ruling): text cap 1,500 → 2,000 so no approved passage is cut (live maximum 1,547 characters, HGR-VF109855).
+const WALK_TEXT_MAX = 2000, WALK_ITEMS_MAX = 8;
+// B4.1: every public-data request is bounded: at most PUBLIC_DATA_TIMEOUT_MS, and never past the turn's remaining budget.
+const PUBLIC_DATA_TIMEOUT_MS = 8000;
+const MIN_REQUEST_MS = 250;           // below this the turn deadline is treated as reached (no request is started)
 const SEARCH_PAGE = 1000;             // PostgREST page size; pages are read until a short page (the whole eligible marketplace)
 const SEARCH_MAX_PAGES = 20;          // safety stop only (20,000 rows); hitting it is an error, never a silent truncation
 const SEARCH_RESULTS = 5;
@@ -53,20 +57,31 @@ function isLive(row) {
   return !!row && row.listing_state === 'live' && row.sold !== true && parsePrice(row.price) !== null;
 }
 
-async function rest(cfg, fetchImpl, query) {
-  let res;
+// budget (optional): () => milliseconds left in the turn. The request (headers and body) is aborted at the earlier of
+// PUBLIC_DATA_TIMEOUT_MS and the turn deadline.
+async function rest(cfg, fetchImpl, query, budget) {
+  const ms = Math.min(PUBLIC_DATA_TIMEOUT_MS, typeof budget === 'function' ? budget() : Infinity);
+  if (!(ms >= MIN_REQUEST_MS)) throw new PublicDataError('public_data_deadline');
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
   try {
-    res = await fetchImpl(`${cfg.supabaseUrl}/rest/v1/inventory_public_detail?${query}`, {
-      method: 'GET',
-      headers: { apikey: cfg.supabasePublicKey, Authorization: `Bearer ${cfg.supabasePublicKey}`, Accept: 'application/json' },
-    });
-  } catch (e) {
-    throw new PublicDataError('public_data_unreachable');
+    let res;
+    try {
+      res = await fetchImpl(`${cfg.supabaseUrl}/rest/v1/inventory_public_detail?${query}`, {
+        method: 'GET', signal: ctl.signal,
+        headers: { apikey: cfg.supabasePublicKey, Authorization: `Bearer ${cfg.supabasePublicKey}`, Accept: 'application/json' },
+      });
+    } catch (e) {
+      throw new PublicDataError(ctl.signal.aborted ? 'public_data_timeout' : 'public_data_unreachable');
+    }
+    if (!res.ok) throw new PublicDataError('public_data_status');
+    const rows = await res.json().catch(() => null);
+    if (ctl.signal.aborted) throw new PublicDataError('public_data_timeout');
+    if (!Array.isArray(rows)) throw new PublicDataError('public_data_shape');
+    return rows;
+  } finally {
+    clearTimeout(timer);
   }
-  if (!res.ok) throw new PublicDataError('public_data_status');
-  const rows = await res.json().catch(() => null);
-  if (!Array.isArray(rows)) throw new PublicDataError('public_data_shape');
-  return rows;
 }
 
 // B4: the buyer-facing fields of the PUBLISHED Walkaround — exactly what the VDP renders (title, Torque Take, Buyer Checklist
@@ -102,10 +117,10 @@ function toFacts(row) {
 }
 
 // One unit by stock. Returns { status: 'live', facts } | { status: 'not_listed' } | { status: 'invalid' } | { status: 'ambiguous' }.
-async function getListing(cfg, fetchImpl, stock) {
+async function getListing(cfg, fetchImpl, stock, budget) {
   if (typeof stock !== 'string' || !STOCK_RE.test(stock)) return { status: 'invalid' };
   const q = `select=${LISTING_COLUMNS.join(',')}&stock=eq.${encodeURIComponent(stock)}&listing_state=eq.live&limit=2`;
-  const rows = (await rest(cfg, fetchImpl, q)).filter(isLive);
+  const rows = (await rest(cfg, fetchImpl, q, budget)).filter(isLive);
   if (rows.length === 0) return { status: 'not_listed' };
   if (rows.length > 1) return { status: 'ambiguous' };
   return { status: 'live', facts: toFacts(rows[0]) };
@@ -127,11 +142,11 @@ function cleanFilters(f) {
 
 // Every live row, paged until a short page (A2: the full eligible marketplace, no fixed row ceiling). Only the search columns.
 // Order is stock then id (the unique row id), so paging is deterministic even if a stock number were duplicated.
-async function allLiveRows(cfg, fetchImpl) {
+async function allLiveRows(cfg, fetchImpl, budget) {
   const rows = [];
   for (let page = 0; page < SEARCH_MAX_PAGES; page++) {
     const batch = await rest(cfg, fetchImpl,
-      `select=${SEARCH_COLUMNS.join(',')}&listing_state=eq.live&order=stock.asc,id.asc&limit=${SEARCH_PAGE}&offset=${page * SEARCH_PAGE}`);
+      `select=${SEARCH_COLUMNS.join(',')}&listing_state=eq.live&order=stock.asc,id.asc&limit=${SEARCH_PAGE}&offset=${page * SEARCH_PAGE}`, budget);
     rows.push(...batch);
     if (batch.length < SEARCH_PAGE) return rows;
   }
@@ -178,12 +193,12 @@ function keywordConcepts(keyword) {
 // here on parsed values (the public price, year and mileage columns are text). Keyword concepts (plain words, or a buyer's
 // use expanded to suitable body words — B2) are matched against make, model, trim, category and subcategory; units matching
 // more concepts rank first, then lower price. Results are compact.
-async function searchInventory(cfg, fetchImpl, filters) {
+async function searchInventory(cfg, fetchImpl, filters, budget) {
   const f = cleanFilters(filters);
   const kw = f.keyword ? keywordConcepts(f.keyword) : [];
   const lc = v => String(v || '').toLowerCase();
   const scored = [];
-  for (const r of await allLiveRows(cfg, fetchImpl)) {
+  for (const r of await allLiveRows(cfg, fetchImpl, budget)) {
     if (!isLive(r)) continue;
     const price = parsePrice(r.price);
     const year = parseCount(String(r.year == null ? '' : r.year));
@@ -214,5 +229,5 @@ async function searchInventory(cfg, fetchImpl, filters) {
   return { filters: f, total_matches: scored.length, results };
 }
 
-module.exports = { PUBLIC_CONTRACT, LISTING_COLUMNS, SEARCH_COLUMNS, STOCK_RE, DESCRIPTION_MAX, getListing, searchInventory, keywordConcepts, USE_BODIES, walkaroundOf,
+module.exports = { PUBLIC_DATA_TIMEOUT_MS, WALK_TEXT_MAX, PUBLIC_CONTRACT, LISTING_COLUMNS, SEARCH_COLUMNS, STOCK_RE, DESCRIPTION_MAX, getListing, searchInventory, keywordConcepts, USE_BODIES, walkaroundOf,
   cleanFilters, parsePrice, parseCount, PublicDataError };

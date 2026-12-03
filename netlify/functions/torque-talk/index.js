@@ -53,6 +53,13 @@ function respond(statusCode, body, origin) {
 
 function logMeta(log, fields) { try { log(JSON.stringify(Object.assign({ evt: 'torque_talk' }, fields))); } catch (e) { /* never throw from logging */ } }
 
+// B4.1 whole-turn budget (Chief ruling). Netlify's documented synchronous limit is 60 s and is not configurable. Everything
+// before settlement (page listing, reservation, provider calls, inventory tools) must finish within TURN_DEADLINE_MS of
+// handler entry; the remaining ≥ 10 s covers settlement (ledger connect ≤ 3 s + query ≤ 4 s), the response and a margin.
+// No provider call starts with less than MIN_PROVIDER_MS left: the turn ends with the clean fallback reply instead.
+const TURN_DEADLINE_MS = 50000;
+const MIN_PROVIDER_MS = 8000;
+
 function makeHandler(deps = {}) {
   const env = deps.env || process.env;
   const fetchImpl = deps.fetch || globalThis.fetch;
@@ -60,8 +67,12 @@ function makeHandler(deps = {}) {
   const now = deps.now || (() => Date.now());
   const ledgerPool = deps.ledgerPool || null;   // null → shared pg pool for the dedicated ledger role
 
+  const turnDeadlineMs = deps.turnDeadlineMs || TURN_DEADLINE_MS;   // test override only (no environment setting)
+  const minProviderMs = deps.minProviderMs || MIN_PROVIDER_MS;
+
   return async function handler(event) {
     const t0 = now();
+    const budget = () => t0 + turnDeadlineMs - now();   // ms left before the application deadline (started at handler entry)
     const hdrs = {};
     for (const [k, v] of Object.entries((event && event.headers) || {})) hdrs[k.toLowerCase()] = v;
     const loaded = loadConfig(env);
@@ -115,9 +126,12 @@ function makeHandler(deps = {}) {
 
     // Page listing via the public contract.
     let page;
-    try { page = await publicData.getListing(cfg, fetchImpl, stock); }
+    try { page = await publicData.getListing(cfg, fetchImpl, stock, budget); }
     catch (e) { return finish(503, REPLIES.unavailable, 'error', { meta: { reason: e.code || 'public_data' } }); }
     if (page.status !== 'live') return finish(200, REPLIES.notListed, 'guarded', { meta: { reason: 'listing_' + page.status } });
+
+    // B4.1: no reservation (and so no provider call) unless a provider call could still start within the budget.
+    if (budget() < minProviderMs) return finish(503, REPLIES.unavailable, 'error', { meta: { reason: 'deadline_before_reserve' } });
 
     // Ledger reservation BEFORE any provider call. Anything but an explicit grant refuses.
     const identHash = ledger.identityHash(cfg.identSecret, hdrs['x-nf-client-connection-ip'] || '');
@@ -151,8 +165,10 @@ function makeHandler(deps = {}) {
     try {
       for (let round = 0; round <= cfg.maxToolCalls; round++) {
         if (inputBound() > cfg.maxInputTokens || spent + perCall > reserveUsd + 1e-9) { outcome = 'fallback'; reason = 'budget_bound'; break; }
+        // B4.1: never start a provider call that the turn deadline could cut short; each call is capped at the time left.
+        if (budget() < minProviderMs) { outcome = 'fallback'; reason = 'deadline'; break; }
         let r;
-        try { r = await callModel(cfg, fetchImpl, { instructions, input, allowTools: toolCalls < cfg.maxToolCalls }); }
+        try { r = await callModel(cfg, fetchImpl, { instructions, input, allowTools: toolCalls < cfg.maxToolCalls, timeoutMs: budget() }); }
         catch (e) { usage.valid = false; throw e; }
         if (!r.usage.valid) { usage.valid = false; outcome = 'fallback'; reason = 'usage_missing'; break; }
         usage.input += r.usage.input; usage.output += r.usage.output;
@@ -181,11 +197,11 @@ function makeHandler(deps = {}) {
           try { args = JSON.parse(c.arguments || '{}'); } catch (e) { args = {}; }
           let result;
           if (c.name === 'get_listing') {
-            const l = await publicData.getListing(cfg, fetchImpl, args.stock);
+            const l = await publicData.getListing(cfg, fetchImpl, args.stock, budget);
             result = l.status === 'live' ? l.facts : { status: 'not_listed' };
             if (l.status === 'live') allowedPrices.add(l.facts.price);
           } else if (c.name === 'search_inventory') {
-            result = await publicData.searchInventory(cfg, fetchImpl, args);
+            result = await publicData.searchInventory(cfg, fetchImpl, args, budget);
             for (const u of result.results) allowedPrices.add(u.price);
           } else result = { error: 'unknown_tool' };
           input.push({ type: 'function_call_output', call_id: c.call_id, output: JSON.stringify(result) });
@@ -202,11 +218,12 @@ function makeHandler(deps = {}) {
     const finalReply = reply !== null ? reply
       : (reason && reason.startsWith('incomplete_max_output_tokens') ? REPLIES.incomplete : REPLIES.fallback);
 
-    // Actual cost is reported unclamped; an overrun is recorded by the ledger, never hidden.
-    await ledger.settle(cfg, ledgerPool, res.reservation, usage, spent, outcome);
+    // Actual cost is reported unclamped; an overrun is recorded by the ledger, never hidden. B4.1: settlement is bounded by the
+    // ledger timeouts; if it is not confirmed, nothing is released — the reservation keeps counting in full in the database.
+    const settled = await ledger.settle(cfg, ledgerPool, res.reservation, usage, spent, outcome);
     return finish(200, finalReply, outcome, {
       userAccepted: true,
-      meta: { reason, usage_valid: usage.valid, overrun: usage.valid && spent > reserveUsd, in_tok: usage.input, out_tok: usage.output,
+      meta: { reason, settled, usage_valid: usage.valid, overrun: usage.valid && spent > reserveUsd, in_tok: usage.input, out_tok: usage.output,
         cost_usd: Math.round(spent * 1e6) / 1e6, tools: toolCalls,
         status: finalStatus, incomplete_reason: incompleteReason, reasoning_tok: usage.reasoningKnown ? usage.reasoning : null },
     });
@@ -214,5 +231,7 @@ function makeHandler(deps = {}) {
 }
 
 exports.makeHandler = makeHandler;
+exports.TURN_DEADLINE_MS = TURN_DEADLINE_MS;
+exports.MIN_PROVIDER_MS = MIN_PROVIDER_MS;
 exports.handler = makeHandler();
 exports.instructionsFor = instructionsFor;

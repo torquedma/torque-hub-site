@@ -25,28 +25,34 @@ const TOOLS = [
   },
 ];
 
-async function callModel(cfg, fetchImpl, { instructions, input, allowTools }) {
+// B4.1: timeoutMs (optional) is the turn's remaining budget; the call (headers and body) is aborted at the earlier of
+// providerTimeoutMs and that budget. An abort is a provider_timeout: usage is unknown, so the full reservation is kept.
+async function callModel(cfg, fetchImpl, { instructions, input, allowTools, timeoutMs }) {
+  const ms = Math.min(cfg.providerTimeoutMs, Number.isFinite(timeoutMs) ? Math.max(0, timeoutMs) : cfg.providerTimeoutMs);
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), cfg.providerTimeoutMs);
-  let res;
+  const timer = setTimeout(() => ctl.abort(), ms);
+  let res, j;
   try {
-    res = await fetchImpl(OPENAI_URL, {
-      method: 'POST',
-      signal: ctl.signal,
-      headers: { Authorization: `Bearer ${cfg.openaiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: cfg.model, instructions, input, store: false,
-        max_output_tokens: cfg.maxOutputTokens, reasoning: { effort: cfg.reasoningEffort },
-        tools: allowTools ? TOOLS : [], parallel_tool_calls: false,
-      }),
-    });
-  } catch (e) {
-    throw new ProviderError(e && e.name === 'AbortError' ? 'provider_timeout' : 'provider_unreachable');
+    try {
+      res = await fetchImpl(OPENAI_URL, {
+        method: 'POST',
+        signal: ctl.signal,
+        headers: { Authorization: `Bearer ${cfg.openaiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: cfg.model, instructions, input, store: false,
+          max_output_tokens: cfg.maxOutputTokens, reasoning: { effort: cfg.reasoningEffort },
+          tools: allowTools ? TOOLS : [], parallel_tool_calls: false,
+        }),
+      });
+    } catch (e) {
+      throw new ProviderError(ctl.signal.aborted || (e && e.name === 'AbortError') ? 'provider_timeout' : 'provider_unreachable');
+    }
+    if (!res.ok) throw new ProviderError('provider_status');
+    j = await res.json().catch(() => null);
+    if (ctl.signal.aborted) throw new ProviderError('provider_timeout');
   } finally {
     clearTimeout(timer);
   }
-  if (!res.ok) throw new ProviderError('provider_status');
-  const j = await res.json().catch(() => null);
   if (!j || !Array.isArray(j.output)) throw new ProviderError('provider_shape');
   const u = j.usage || {};
   const valid = Number.isInteger(u.input_tokens) && u.input_tokens >= 0 && Number.isInteger(u.output_tokens) && u.output_tokens >= 0;
