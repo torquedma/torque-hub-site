@@ -93,10 +93,13 @@ test('N-F1 reply prices must equal a tool-returned price this turn; phones/forei
   let w = mockWorld({ provider: [{ body: msg('This 2019 Peterbilt 567 is listed at $64,500. See /inventory for more.') }] });
   let r = await w.handler(ev({ stock: 'TST-1001', message: 'What is the price?' }));
   assert.equal(J(r).reply, 'This 2019 Peterbilt 567 is listed at $64,500. See /inventory for more.');
+  // B6.1: a figure problem gets one revision; scripted here to repeat the bad figure, so the turn still ends in the fallback.
+  // Safety failures (phone, foreign link) are never revised.
   for (const bad of ['It is listed at $59,000.', 'Call 336-555-0100 for details.', 'More at https://evil.example/x', 'About $64k.']) {
-    w = mockWorld({ provider: [{ body: msg(bad) }] });
+    w = mockWorld({ provider: [{ body: msg(bad) }, { body: msg(bad) }] });
     r = await w.handler(ev({ stock: 'TST-1001', message: 'What is the price?' }));
     assert.equal(J(r).reply, REPLIES.fallback, bad);
+    assert.equal(w.calls.provider.length, /\$/.test(bad) ? 2 : 1, 'revision only for figure problems: ' + bad);
   }
   w = mockWorld({ provider: [{ body: toolCall('search_inventory', { make: 'Kenworth', category: null, year_min: null, year_max: null, price_max: null }) }, { body: msg('A 2021 Kenworth T880 is listed at $89,000.') }] });
   r = await w.handler(ev({ stock: 'TST-1001', message: 'Any Kenworths?' }));
@@ -182,7 +185,7 @@ test('N-V1 valuation requests get a fixed reply without a provider call; value l
     assert.equal(J(r).reply, REPLIES.valuation); assert.equal(w.calls.provider.length, 0);
   }
   for (const bad of ['It is worth about the asking price.', 'Market value is strong.', 'Probably $70,000 on trade.']) {
-    const w = mockWorld({ provider: [{ body: msg(bad) }] });
+    const w = mockWorld({ provider: [{ body: msg(bad) }, { body: msg(bad) }] });   // B6.1: a revised reply repeating it is still refused
     const r = await w.handler(ev({ stock: 'TST-1001', message: 'Is it a good deal?' }));
     assert.equal(J(r).reply, REPLIES.fallback, bad);
   }
@@ -609,15 +612,17 @@ test('V3-M2b billable-input bound: every call sent fits maxInputTokens measured 
 });
 
 test('V3-M2c a tool round that would break the bound is not sent (fallback); per-call reservation covers the bound', async () => {
-  const w = mockWorld({ env: { TORQUE_TALK_MAX_INPUT_TOKENS: '7600' },
+  // B6.1: re-banded 7,600 → 7,900 for the 296-byte exact-price instruction line (first call must fit; the chained third call
+  // must not: anchor 7,640 + tool output > 7,900).
+  const w = mockWorld({ env: { TORQUE_TALK_MAX_INPUT_TOKENS: '7900' },
     // B5: realistic provider-reported usage (input near the bound), so the usage-anchored bound is exercised too.
-    provider: [{ body: Object.assign(toolCall('search_inventory', { make: null, category: null, year_min: null, year_max: null, price_max: null }), { usage: { input_tokens: 6800, output_tokens: 40 } }) },
-      { body: Object.assign(toolCall('get_listing', { stock: 'TST-1002' }, 'c2'), { usage: { input_tokens: 7100, output_tokens: 40 } }) }, { body: msg('x') }] });
+    provider: [{ body: Object.assign(toolCall('search_inventory', { make: null, category: null, year_min: null, year_max: null, price_max: null }), { usage: { input_tokens: 7000, output_tokens: 40 } }) },
+      { body: Object.assign(toolCall('get_listing', { stock: 'TST-1002' }, 'c2'), { usage: { input_tokens: 7600, output_tokens: 40 } }) }, { body: msg('x') }] });
   const r = await w.handler(ev({ stock: 'TST-1001', message: 'Show me everything' }));
   assert.ok(w.calls.provider.length >= 1 && w.calls.provider.length < 3, 'stopped before an over-bound call');
   assert.equal(J(r).reply, REPLIES.fallback);
-  const cfg = loadConfig(Object.assign({}, ENV, { TORQUE_TALK_MAX_INPUT_TOKENS: '7600' })).cfg;
+  const cfg = loadConfig(Object.assign({}, ENV, { TORQUE_TALK_MAX_INPUT_TOKENS: '7900' })).cfg;
   const { perCallWorstUsd, turnReserveUsd: tr } = require('../torque-talk/config.js');
-  assert.ok(Math.abs(perCallWorstUsd(cfg) - (7600 * 0.10 + 6000 * 0.50) / 1e6) < 1e-12);
+  assert.ok(Math.abs(perCallWorstUsd(cfg) - (7900 * 0.10 + 6000 * 0.50) / 1e6) < 1e-12);
   assert.ok(tr(cfg) >= perCallWorstUsd(cfg) * (cfg.maxToolCalls + 1) - 1e-9);
 });

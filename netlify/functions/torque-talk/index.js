@@ -12,7 +12,17 @@ const { callModel, TOOLS } = require('./provider');
 const access = require('./access');
 
 const MAX_BODY = 256 * 1024;   // B6: the widget resends the signed conversation (up to MAX_HISTORY_ENTRIES turns) with each question
-const MAX_REVERIFY = 6;   // B6: earlier-mentioned units re-verified live per reply (parallel, deadline-bounded)
+const MAX_REVERIFY = 6;
+// B6.1-C: output-check failures the model may correct once. Safety failures (banned terms, contact details, links, internal
+// names, empty) are never revised: they end the turn with the plain fallback, as before.
+const RECOVERABLE = new Set(['dollar', 'dollar_mismatch', 'unverified_unit', 'length']);
+const REVISION_NOTE = {
+  dollar: 'Your last reply was not shown to the buyer because it contains a dollar amount that is not an exact listed price, an exact difference between two listed prices, or the buyer\'s own budget.',
+  dollar_mismatch: 'Your last reply was not shown to the buyer because it places a dollar amount beside a unit whose listed price is different.',
+  unverified_unit: 'Your last reply was not shown to the buyer because it names a stock number that is not a live unit you looked up in this conversation.',
+  length: 'Your last reply was not shown to the buyer because it is too long.',
+};
+const REVISION_RULES = ' Rewrite that same answer for the buyer: keep everything useful and correct the problem. Use only exact listed prices from this conversation, exact differences between them, or the buyer\'s own budget; describe any other cost in words without a number; name only units you looked up. Keep it under 1,000 characters. Reply with the corrected answer only and do not mention this note.';   // B6: earlier-mentioned units re-verified live per reply (parallel, deadline-bounded)
 const MAX_REQUEST_BYTES = 160 * 1024;   // B5-A (Chief 2 amendment): serialized provider request ceiling (160 KiB), independent of token accounting
 
 function instructionsFor(stock) {
@@ -31,6 +41,8 @@ function instructionsFor(stock) {
     'When asked why or how, explain it in terms of this buyer and this unit first, then say what to verify. Build on the walkaround when it covers the question.',
     'Buyer needs: when a buyer describes what they need (a use, a body type, a budget, a size), call search_inventory with their use and any body type as the keyword and their stated limits (budget, year, miles) as filters. Recommend three to five suitable live units when available, by stock number, year, make, model, body and price, with one short reason each tied to their need. Base suitability only on listing facts and general knowledge of the body type; never claim a unit fits beyond what its facts show. For someone starting a business or on a tight budget, put affordable units that are ready to work as listed (body already fitted) first. If you include a cab and chassis, or a unit that needs a body, upfit or other setup before it can do the job, say so plainly and that it adds cost. If only one or two suitable units exist, say so plainly. If nothing matches, say so and suggest how to widen the search (budget, year, body type). Use get_listing for a unit you want to discuss in depth; it returns that unit\'s description and walkaround.',
     'Use the earlier conversation; refer back to what was already said, keep the buyer\'s stated needs and limits, and do not repeat yourself.',
+    // B6.1-A (Chief 1): exact prices only, so comparisons pass the price check first time.
+    'Prices: when you mention or compare prices, use only each unit\'s exact listed price, the exact difference between two listed prices, or the buyer\'s own budget. Never round or estimate an amount, and never put a number on a cost no listing states (a body, repairs, freight); describe it in words.',
     // B5-B (Owner voice requirement, Chief 1): a specialist in conversation, not a manual.
     'Voice: talk with the buyer like an experienced equipment specialist, not a manual. Speak to them directly, lead with what it means for their purchase and their work, and use practical consequences or a quick real-world example rather than definitions. When knowing their plans would change your answer, end with one natural question (the walkaround buyer question can help); do not ask one every time. Plain text; for several units use one "- " line each. Usually under 150 words, up to about 250 when recommending or comparing units. Never show web addresses or site paths; to reach the seller, point to the Call button on the page.',
     'Do not give values, appraisals, trade-in figures or opinions of what anything is worth, and avoid the words worth, value and appraisal. Do not discuss rates, payments, credit, financing or approvals; point to the Get Pre-Approved button on the page instead.',
@@ -252,9 +264,50 @@ function makeHandler(deps = {}) {
       outcome = 'fallback'; reason = e.code || 'internal';
     }
 
+    // B6.1-C (Chief 1): one controlled revision. When a completed answer fails a RECOVERABLE output check (an unsupported or
+    // misplaced dollar figure, an unverified unit, or length), the model gets exactly one chance to correct that same answer:
+    // a single tools-off call chained to the refused draft, gated by the same reservation, per-call allowance, input bound,
+    // request ceiling and deadline as every other call. The revised text must pass every output check (after the same live
+    // re-verification) before it is shown; otherwise the turn ends with the plain fallback. A refused draft or a fallback never
+    // enters the signed history (B6 item 4); a delivered revision does, chained from the revision response.
+    let revision = 'none', guardClass, firstWhy;
     if (reply !== null) {
-      const og = outputGuard(reply, grounded, buyer);
-      if (!og.ok) { reply = null; outcome = 'refused'; reason = 'output_' + og.why; }
+      let og = outputGuard(reply, grounded, buyer);
+      if (!og.ok) {
+        firstWhy = og.why; guardClass = og.cls || og.why;
+        if (RECOVERABLE.has(og.why) && answer && usage.valid && !callAllowanceExceeded) {
+          const note = { role: 'developer', content: REVISION_NOTE[og.why] + REVISION_RULES };
+          if (spent + perCall > reserveUsd + 1e-9) revision = 'unavailable_budget';
+          else if (budget() < minProviderMs) revision = 'unavailable_deadline';
+          else {
+            prevId = answer.id; anchor = answer.anchor; pending = [note];
+            if (inputBound() > cfg.maxInputTokens || requestBytes() > MAX_REQUEST_BYTES) revision = 'unavailable_bound';
+            else {
+              try {
+                const r = await callModel(cfg, fetchImpl, { instructions, input: pending, allowTools: false, timeoutMs: budget(), previousResponseId: prevId });
+                if (!r.usage.valid) { usage.valid = false; revision = 'failed_usage'; }
+                else {
+                  usage.input += r.usage.input; usage.output += r.usage.output;
+                  if (r.usage.input > cfg.maxInputTokens || r.usage.output > cfg.maxOutputTokens) callAllowanceExceeded = true;
+                  if (r.usage.reasoning === null) usage.reasoningKnown = false; else usage.reasoning += r.usage.reasoning;
+                  spent = costUsd(cfg, usage.input, usage.output);
+                  finalStatus = r.status; incompleteReason = r.incompleteReason;
+                  if (r.status !== 'completed' || r.calls.length || !r.text) revision = 'failed_status';
+                  else {
+                    const unverified = stocksIn(r.text).filter(st => !grounded.has(st)).slice(0, MAX_REVERIFY);
+                    const found = await Promise.all(unverified.map(st => publicData.getListing(cfg, fetchImpl, st, budget).catch(() => null)));
+                    found.forEach(l => { if (l && l.status === 'live') grounded.set(String(l.facts.stock).toUpperCase(), l.facts.price); });
+                    const og2 = outputGuard(r.text, grounded, buyer);
+                    if (og2.ok) { reply = r.text; answer = { id: r.id, anchor: r.usage.input + r.usage.output }; revision = 'delivered'; og = og2; }
+                    else { revision = 'failed_check'; og = og2; }
+                  }
+                }
+              } catch (e) { usage.valid = false; revision = 'failed_provider'; }
+            }
+          }
+        }
+        if (!og.ok) { reply = null; outcome = 'refused'; reason = 'output_' + og.why; }
+      }
     } else if (outcome === 'ok') { outcome = 'fallback'; reason = reason || 'no_text'; }
     const finalReply = reply !== null ? reply
       : (reason && reason.startsWith('incomplete_max_output_tokens') ? REPLIES.incomplete : REPLIES.fallback);
@@ -268,7 +321,7 @@ function makeHandler(deps = {}) {
     return finish(200, finalReply, outcome, {
       userAccepted: delivered,
       ctx: delivered ? JSON.stringify({ r: answer.id, a: answer.anchor, p: page.facts.price, b: [...buyer], o: overheadBytes }) : undefined,
-      meta: { reason, chain, settled, call_allowance_exceeded: callAllowanceExceeded, usage_valid: usage.valid, overrun: usage.valid && spent > reserveUsd, in_tok: usage.input, out_tok: usage.output,
+      meta: { reason, chain, revision, first_check: firstWhy, guard_class: guardClass, settled, call_allowance_exceeded: callAllowanceExceeded, usage_valid: usage.valid, overrun: usage.valid && spent > reserveUsd, in_tok: usage.input, out_tok: usage.output,
         cost_usd: Math.round(spent * 1e6) / 1e6, tools: toolCalls,
         status: finalStatus, incomplete_reason: incompleteReason, reasoning_tok: usage.reasoningKnown ? usage.reasoning : null },
     });

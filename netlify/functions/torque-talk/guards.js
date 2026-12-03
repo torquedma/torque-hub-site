@@ -133,10 +133,29 @@ function outputGuard(text, grounded, buyer = new Set(), maxLen = 1200) {
     const near = stocksIn(segmentAt(text, i));
     if (near.length) {
       const own = near.map(s => grounded.get(s));
-      if (!own.includes(v) && !diffs(own, allFigures).has(v)) return { ok: false, why: 'dollar_mismatch' };  // price beside the wrong unit
-    } else if (!prices.has(v) && !diffs(allFigures, allFigures).has(v)) return { ok: false, why: 'dollar' }; // invented figure
+      if (!own.includes(v) && !diffs(own, allFigures).has(v)) {
+        return { ok: false, why: 'dollar_mismatch', cls: priceClass(v, buyer, prices, allFigures, diffs, true) };  // beside the wrong unit
+      }
+    } else if (!prices.has(v) && !diffs(allFigures, allFigures).has(v)) {
+      return { ok: false, why: 'dollar', cls: priceClass(v, buyer, prices, allFigures, diffs, false) };              // not a supported figure
+    }
   }
   return { ok: true };
 }
 
-module.exports = { REPLIES, inputGuard, outputGuard, buyerFigures, stocksIn, luhn };
+// B6.1 (Chief 1 item B): a FIXED diagnostic class for a refused dollar figure. The figure itself is never logged (it could be
+// buyer financial information); only one of these labels is:
+//   buyer_figure_as_price  the buyer's own figure, used as if it were a unit's price
+//   wrong_unit_price       a real listed price, but placed beside a different unit
+//   rounded_or_estimate    within 15% of a supported figure (a listed price or an exact difference), but not equal to it
+//   unsupported_amount     anything else (e.g. an unlisted body, repair or freight cost)
+function priceClass(v, buyer, prices, allFigures, diffs, nearStock) {
+  if (buyer.has(v)) return 'buyer_figure_as_price';
+  if (nearStock && prices.has(v)) return 'wrong_unit_price';
+  const supported = [...prices, ...diffs(allFigures, allFigures)];
+  if (supported.some(f => f > 0 && Math.abs(v - f) / f <= 0.15)) return 'rounded_or_estimate';
+  return 'unsupported_amount';
+}
+const GUARD_CLASSES = ['buyer_figure_as_price', 'wrong_unit_price', 'rounded_or_estimate', 'unsupported_amount'];
+
+module.exports = { REPLIES, inputGuard, outputGuard, buyerFigures, stocksIn, luhn, GUARD_CLASSES };

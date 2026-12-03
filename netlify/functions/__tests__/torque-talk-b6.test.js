@@ -144,8 +144,9 @@ test('B6-P2 a unit named from an earlier turn is re-verified live this turn; a s
   assert.ok(c.bodies.length === 3, 'no extra model call for re-verification');
   // The flatbed sells between turns: the same answer is no longer allowed to present it as available.
   c.rows = c.rows.filter(r => r.stock !== 'DAV-3475');
-  const t3 = await c.turn('Tell me more about that flatbed.', [say('DAV-3475 at $18,000 has a steel deck.', 'r3')]);
+  const t3 = await c.turn('Tell me more about that flatbed.', [say('DAV-3475 at $18,000 has a steel deck.', 'r3'), say('DAV-3475 at $18,000 has a steel deck.', 'r3rev')]);
   assert.equal(t3.meta.outcome, 'refused'); assert.equal(t3.meta.reason, 'output_unverified_unit'); assert.deepEqual(t3.r.turns, []);
+  assert.equal(t3.meta.revision, 'failed_check', 'one revision was offered and also failed');
 });
 
 test('B6-P3 price validation separates buyer budgets, grounded stock-to-price pairs and invented valuations', () => {
@@ -155,16 +156,16 @@ test('B6-P3 price validation separates buyer budgets, grounded stock-to-price pa
   assert.equal(ok('Stretching to $25k opens DBT-7992 at $26,950.', [25000]).ok, true, 'buyer abbreviation restated');
   assert.equal(ok('- DAV-3475 — 2016 Ford F-350, $18,000; 106,006 miles.').ok, true);
   assert.equal(ok('The F-450 at $10,500 is the cheapest.').ok, true, 'model names are not stock numbers');
-  assert.deepEqual(ok('- DAV-3475 — 2016 Ford F-350, $10,500.'), { ok: false, why: 'dollar_mismatch' }, 'price beside the wrong unit');
-  assert.deepEqual(ok('Expect to resell it for around $15,000.'), { ok: false, why: 'dollar' }, 'invented valuation');
-  assert.deepEqual(ok('Budget $20,000 and you could get $22,000 back later.', [20000]), { ok: false, why: 'dollar' });
+  assert.deepEqual(ok('- DAV-3475 — 2016 Ford F-350, $10,500.'), { ok: false, why: 'dollar_mismatch', cls: 'wrong_unit_price' }, 'price beside the wrong unit');
+  assert.deepEqual(ok('Expect to resell it for around $15,000.'), { ok: false, why: 'dollar', cls: 'rounded_or_estimate' }, 'invented valuation (near a supported figure)');
+  assert.deepEqual(ok('Budget $20,000 and you could get $22,000 back later.', [20000]), { ok: false, why: 'dollar', cls: 'unsupported_amount' });
   assert.deepEqual(ok('JOE-13804643 is $14,900.'), { ok: false, why: 'unverified_unit' }, 'unit not verified this turn');
   assert.deepEqual(ok('It is worth $18,000.').why, 'banned_term', 'valuation language still blocked');
   // Comparisons: the exact difference between two grounded figures is arithmetic on real data, not a new price.
   assert.equal(ok('MPX-4FT7999 costs $7,500 less than DAV-3475.').ok, true, 'difference between two grounded prices');
   assert.equal(ok('MPX-4FT7999 leaves $9,500 of your budget for tires and service.', [20000]).ok, true, 'difference from the buyer budget');
   assert.equal(ok('That saves about $3,000.').ok, false, 'a difference that matches no two grounded figures is still invented');
-  assert.deepEqual(ok('MPX-4FT7999 costs $5,000 less.'), { ok: false, why: 'dollar_mismatch' });
+  assert.deepEqual(ok('MPX-4FT7999 costs $5,000 less.'), { ok: false, why: 'dollar_mismatch', cls: 'unsupported_amount' });
   assert.equal(ok('MPX-4FT7999 is about $10.5k.').ok, true, 'decimal abbreviation read exactly ($10,500)');
   assert.equal(ok('MPX-4FT7999 is listed at $10,500.00.').ok, true);
   assert.deepEqual(buyerFigures('Under $20,000, maybe 25k; 100,000 miles is fine; a 2019 or newer'), [20000, 25000], 'miles and years are not money');
@@ -184,8 +185,8 @@ test('B6-P4 a buyer budget stated earlier stays valid in later turns; a budget c
 test('B6-H1 a blocked answer never enters the conversation: the next turn chains to the last good answer, not the blocked one', async () => {
   const c = conversation();
   await c.turn('Starter landscape trucks?', [search({ keyword: 'landscaping' }, 'r1a'), say('- MPX-4FT7999 dump, $10,500.', 'r1b')]);
-  const bad = await c.turn('What could I resell it for?', [say('You could resell it for about $9,000 later.', 'r2_blocked')]);
-  assert.equal(bad.meta.outcome, 'refused'); assert.equal(bad.r.reply, REPLIES.fallback);
+  const bad = await c.turn('What could I resell it for?', [say('You could resell it for about $9,000 later.', 'r2_blocked'), say('Maybe $9,000 down the road.', 'r2_rev_blocked')]);
+  assert.equal(bad.meta.outcome, 'refused'); assert.equal(bad.r.reply, REPLIES.fallback); assert.equal(bad.meta.revision, 'failed_check');
   assert.deepEqual(bad.r.turns, [], 'no turns: the fallback is not recorded as an answer');
   const next = await c.turn('Okay. How many miles on the F-450?', [say('MPX-4FT7999 shows 130,124 miles in its listing.', 'r3')]);
   assert.equal(next.w.bodies[0].previous_response_id, 'r1b', 'chain resumes from the last delivered answer');
@@ -308,9 +309,9 @@ test('B6-V2 accounting: the chained bound counts carried context (provider-repor
 test('B6-V3 price provenance: a buyer figure passes only as a budget, never as a unit\'s price — with or without a stock number', () => {
   const G = new Map([['MPX-4FT7999', 10500], ['JOE-13804643', 24900]]);
   const ok = (t, b) => outputGuard(t, G, new Set(b));
-  assert.deepEqual(ok('MPX-4FT7999 is $20,000.', [20000]), { ok: false, why: 'dollar_mismatch' });
-  assert.deepEqual(ok('The F-450 is listed at $20,000.', [20000]), { ok: false, why: 'dollar' });
-  assert.deepEqual(ok('The cheapest one costs $20,000.', [20000]), { ok: false, why: 'dollar' });
+  assert.deepEqual(ok('MPX-4FT7999 is $20,000.', [20000]), { ok: false, why: 'dollar_mismatch', cls: 'buyer_figure_as_price' });
+  assert.deepEqual(ok('The F-450 is listed at $20,000.', [20000]), { ok: false, why: 'dollar', cls: 'buyer_figure_as_price' });
+  assert.deepEqual(ok('The cheapest one costs $20,000.', [20000]), { ok: false, why: 'dollar', cls: 'buyer_figure_as_price' });
   for (const t of ['Under your $20,000 budget, MPX-4FT7999 at $10,500 fits.', 'Both fit within $20,000.', 'MPX-4FT7999 fits a $20,000 budget.',
     'With $20,000 to spend, start with MPX-4FT7999.', 'At up to $25,000, JOE-13804643 at $24,900 adds a newer dump.', 'Stretching to $25k gets you JOE-13804643.'])
     assert.equal(ok(t, [20000, 25000]).ok, true, t);
