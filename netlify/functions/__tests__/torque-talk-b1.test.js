@@ -29,8 +29,8 @@ const ENV = {
 const CFG = loadConfig(ENV).cfg;
 
 function resp(status, body) { return { ok: status >= 200 && status < 300, status, json: async () => body }; }
-function msg(text) { return { output: [{ type: 'message', content: [{ type: 'output_text', text }] }], status: 'completed', usage: { input_tokens: 900, output_tokens: 60 } }; }
-function toolCall(name, args, id = 'call_1') { return { output: [{ type: 'function_call', name, arguments: JSON.stringify(args), call_id: id }], status: 'completed', usage: { input_tokens: 800, output_tokens: 20 } }; }
+function msg(text) { return { id: 'resp_fx', output: [{ type: 'message', content: [{ type: 'output_text', text }] }], status: 'completed', usage: { input_tokens: 900, output_tokens: 60 } }; }
+function toolCall(name, args, id = 'call_1') { return { id: 'resp_fx', output: [{ type: 'function_call', name, arguments: JSON.stringify(args), call_id: id }], status: 'completed', usage: { input_tokens: 800, output_tokens: 20 } }; }
 const NULLS = { keyword: null, make: null, category: null, year_min: null, year_max: null, price_min: null, price_max: null, mileage_max: null };
 
 // PostgREST mock honouring select / eq / order=stock.asc / limit / offset over a given row set (public contract enforced).
@@ -172,13 +172,17 @@ test('B1-B1 history (B4): model sees the last 8 Q/A pairs in full — no truncat
   const rows = [row({ stock: 'H-1', price: '$20,000' })];
   let hist = [], token;
   for (let i = 0; i < 10; i++) {
-    const w = world(rows, [msg('Answer ' + i + ' ' + 'x'.repeat(900))]);
+    // B6: the last answer reports a stored context near the allowance, so the follow-up starts a fresh chain seeded with the
+    // signed text history (the path this test covers).
+    const m = msg('Answer ' + i + ' ' + 'x'.repeat(900)); if (i === 9) m.usage = { input_tokens: 23900, output_tokens: 60 };
+    const w = world(rows, [m]);
     const r = J(await w.handler(ev({ stock: 'H-1', message: 'Question ' + i, token, history: hist })));
     hist = hist.concat(r.turns); token = r.token;
   }
   const w = world(rows, [msg('ok')]);
   await w.handler(ev({ stock: 'H-1', message: 'Follow-up', token, history: hist }));
   const inp = w.bodies[0].input;
+  assert.equal(w.bodies[0].previous_response_id, undefined, 'fresh chain');
   const convo = inp.slice(1, -1);
   assert.equal(convo.length, 16, '8 pairs');
   assert.equal(convo[0].content, 'Question 2');

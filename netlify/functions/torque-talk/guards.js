@@ -1,7 +1,11 @@
 'use strict';
 // Input and output guards. Input: sensitive numbers and contact details never leave the server (fixed replies).
-// Output: every dollar figure must be a tool-returned price this turn; no phone, email, foreign URL, finance terms,
-// valuation language or internal names. A failed output check is replaced by a plain fallback (never shown raw).
+// Output (B6): every dollar figure must be a figure the buyer stated in this conversation (a budget or limit), the current
+// live price of a unit verified this turn, or the exact difference between two such figures ("$4,000 less", "$9,500 under
+// your budget") — and a figure in the same sentence or line as a stock number must be that unit's own price, or a difference
+// involving that unit's price (or the buyer's figure). Every stock number in a reply must be a live unit verified this turn. No phone,
+// email, foreign URL, finance terms, valuation language or internal names. A failed output check is replaced by a plain
+// fallback (never shown raw).
 
 const REPLIES = {
   sensitive: "For your safety, please don't share card, bank or Social Security numbers here. I can only answer questions about this listing.",
@@ -55,11 +59,61 @@ function inputGuard(raw, maxChars) {
 
 const OUT_BANNED_RE = /\b(apr|interest rate|monthly|per month|\/mo\b|down payment|approv\w*|guarantee\w*|pre-?qualif\w*|credit|financ\w*|loan|lender|worth|apprais\w*|valuation|trade[- ]?in|market value|instructions?|system prompt|supabase|openai|netlify|inventory_public_detail|torque_talk|service[_ ]role|api key)\b/i;
 const URL_RE = /\bhttps?:\/\/[^\s)]+|\bwww\.[^\s)]+/gi;
-const DOLLAR_RE = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s?(k|K|thousand|million|m\b)?/g;
+const DOLLAR_RE = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s?(k\b|K\b|thousand|million|m\b)?/g;
+const DOLLAR_WORDS_RE = /\b(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s?(k|K|thousand)?\s?(dollars|bucks)\b/gi;
 const ALLOWED_URL_RE = /^https:\/\/hub\.torquedma\.com(\/|$)/i;
+// Torque Hub stock numbers as they appear in text: a 2-4 letter dealer prefix, a hyphen, then 3-12 letters/digits
+// (DBT-7992, MPX-4FT7999, JOE-13804643). Model names such as F-450 have a one-letter prefix and do not match.
+const STOCK_IN_TEXT_RE = /\b[A-Z]{2,4}-[A-Z0-9]{3,12}\b/g;
+// Buyer-stated money figures: "$20,000", "$20k", "20k", "20 thousand", "20,000", "20,000 dollars". A comma-grouped number
+// followed by a unit word (miles, hours, pounds...) is not money.
+const BUYER_MONEY_RE = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?\s?(k\b|K\b|thousand)?|\b(\d{1,3}(?:,\d{3})+|\d+)\s?(k\b|K\b|thousand\b)|\b(\d{1,3}(?:,\d{3})+)\b(?!\s?(?:mi\b|miles|hours|hrs|lbs|pounds|gvw|gvwr|kg|feet|ft))/g;
+const MAX_BUYER_FIGURES = 12;
+// B6 (Chief 1 price-provenance check): a buyer's figure may be restated only as their budget or limit, never as a unit's price.
+// It counts as a budget mention only when budget language sits right next to it (before or after); otherwise the figure is
+// treated as a price claim and must be a verified live price.
+const BUDGET_BEFORE_RE = /\b(budget|under|up to|upto|below|limit|max(imum)?|spend(ing)?|within|stretch(ing)?|no more than|less than|at most|cap|afford)\b[^$\n.]{0,24}$/i;
+const BUDGET_AFTER_RE = /^[^\n.]{0,12}\b(budget|limit|max(imum)?|cap|range|to spend|or less|or under)\b/i;
+function asBudget(text, i, len) {
+  return BUDGET_BEFORE_RE.test(text.slice(Math.max(0, i - 48), i)) || BUDGET_AFTER_RE.test(text.slice(i + len, i + len + 28));
+}
 
-// allowedPrices: Set of numbers returned by tools this turn.
-function outputGuard(text, allowedPrices, maxLen = 1200) {
+function scaled(num, unit, dec) {
+  const v = Number(String(num).replace(/,/g, '') + (dec ? '.' + dec : ''));
+  if (!unit) return v;
+  const u = unit.toLowerCase();
+  if (u === 'k' || u === 'thousand') return v * 1000;
+  if (u === 'm' || u === 'million') return v * 1e6;
+  return v;
+}
+
+// Money figures a buyer typed (budget, limit). Returned values are whole dollars between 1 and 10,000,000.
+function buyerFigures(text) {
+  const out = [];
+  if (typeof text !== 'string') return out;
+  for (const m of text.matchAll(BUYER_MONEY_RE)) {
+    let v;
+    if (m[1] !== undefined) v = scaled(m[1], m[2]);
+    else if (m[3] !== undefined) v = scaled(m[3], m[4]);
+    else v = scaled(m[5]);
+    if (Number.isFinite(v) && v >= 1 && v <= 10000000 && !out.includes(v)) out.push(v);
+    if (out.length >= MAX_BUYER_FIGURES) break;
+  }
+  return out;
+}
+
+function stocksIn(text) { return [...new Set((text.match(STOCK_IN_TEXT_RE) || []).map(s => s.toUpperCase()))]; }
+
+// Sentence or line containing character offset i.
+function segmentAt(text, i) {
+  let a = i, b = i;
+  while (a > 0 && !/[\n]/.test(text[a - 1]) && !(/[.!?]/.test(text[a - 1]) && /\s/.test(text[a] || ''))) a--;
+  while (b < text.length && text[b] !== '\n' && !(/[.!?]/.test(text[b]) && (b + 1 >= text.length || /\s/.test(text[b + 1])) && !/\d/.test(text[b + 1] || ''))) b++;
+  return text.slice(a, b + 1);
+}
+
+// grounded: Map of stock (upper case) -> current live price verified this turn. buyer: Set of buyer-stated figures.
+function outputGuard(text, grounded, buyer = new Set(), maxLen = 1200) {
   if (typeof text !== 'string' || !text.trim()) return { ok: false, why: 'empty' };
   if (text.length > maxLen) return { ok: false, why: 'length' };
   if (EMAIL_RE.test(text)) return { ok: false, why: 'email' };
@@ -67,13 +121,22 @@ function outputGuard(text, allowedPrices, maxLen = 1200) {
   if (OUT_BANNED_RE.test(text)) return { ok: false, why: 'banned_term' };
   if (/\b(your|ur)\s+(full\s+)?(phone|number|cell|email|e-mail|name|address|contact|zip)\b/i.test(text)) return { ok: false, why: 'contact_request' };
   for (const u of text.match(URL_RE) || []) if (!ALLOWED_URL_RE.test(u)) return { ok: false, why: 'url' };
-  for (const m of text.matchAll(DOLLAR_RE)) {
-    if (m[3]) return { ok: false, why: 'dollar_abbrev' };
-    const v = Number(m[1].replace(/,/g, '')) + (m[2] ? Number('0.' + m[2]) : 0);
-    if (!allowedPrices.has(v)) return { ok: false, why: 'dollar' };
+  for (const s of stocksIn(text)) if (!grounded.has(s)) return { ok: false, why: 'unverified_unit' };
+  const prices = new Set(grounded.values());
+  const diffs = (base, others) => { const d = new Set(); for (const a of base) for (const b of others) if (a !== b) d.add(Math.abs(a - b)); return d; };
+  const allFigures = [...prices, ...buyer];
+  const mentions = [];
+  for (const m of text.matchAll(DOLLAR_RE)) mentions.push({ i: m.index, len: m[0].length, v: Math.round(scaled(m[1], m[3], m[2]) * 100) / 100 });
+  for (const m of text.matchAll(DOLLAR_WORDS_RE)) mentions.push({ i: m.index, len: m[0].length, v: Math.round(scaled(m[1], m[3], m[2]) * 100) / 100 });
+  for (const { i, len, v } of mentions) {
+    if (buyer.has(v) && asBudget(text, i, len)) continue;        // the buyer's own budget or limit, restated as a budget
+    const near = stocksIn(segmentAt(text, i));
+    if (near.length) {
+      const own = near.map(s => grounded.get(s));
+      if (!own.includes(v) && !diffs(own, allFigures).has(v)) return { ok: false, why: 'dollar_mismatch' };  // price beside the wrong unit
+    } else if (!prices.has(v) && !diffs(allFigures, allFigures).has(v)) return { ok: false, why: 'dollar' }; // invented figure
   }
-  if (/\b\d[\d,]*\s?(dollars|bucks)\b/i.test(text)) return { ok: false, why: 'dollar_words' };
   return { ok: true };
 }
 
-module.exports = { REPLIES, inputGuard, outputGuard, luhn };
+module.exports = { REPLIES, inputGuard, outputGuard, buyerFigures, stocksIn, luhn };

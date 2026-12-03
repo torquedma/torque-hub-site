@@ -5,13 +5,14 @@
 // settle. Logs are metadata only: no message text, no address, no listing text.
 const { loadConfig, perCallWorstUsd, turnReserveUsd, costUsd } = require('./config');
 const publicData = require('./public-data');
-const { REPLIES, inputGuard, outputGuard } = require('./guards');
+const { REPLIES, inputGuard, outputGuard, buyerFigures, stocksIn } = require('./guards');
 const turns = require('./turns');
 const ledger = require('./ledger');
 const { callModel, TOOLS } = require('./provider');
 const access = require('./access');
 
-const MAX_BODY = 16 * 1024;
+const MAX_BODY = 256 * 1024;   // B6: the widget resends the signed conversation (up to MAX_HISTORY_ENTRIES turns) with each question
+const MAX_REVERIFY = 6;   // B6: earlier-mentioned units re-verified live per reply (parallel, deadline-bounded)
 const MAX_REQUEST_BYTES = 160 * 1024;   // B5-A (Chief 2 amendment): serialized provider request ceiling (160 KiB), independent of token accounting
 
 function instructionsFor(stock) {
@@ -116,7 +117,9 @@ function makeHandler(deps = {}) {
       if (extra.userAccepted) {
         const u = req.message.trim();
         out.push({ role: 'user', text: u, sig: turns.signTurn(cfg.turnSecret, conv, nextIndex, 'user', u) });
-        out.push({ role: 'assistant', text: reply, sig: turns.signTurn(cfg.turnSecret, conv, nextIndex + 1, 'assistant', reply) });
+        const a = { role: 'assistant', text: reply, sig: turns.signTurn(cfg.turnSecret, conv, nextIndex + 1, 'assistant', reply, extra.ctx) };
+        if (typeof extra.ctx === 'string') a.ctx = extra.ctx;
+        out.push(a);
       }
       logMeta(log, Object.assign({ outcome, ms: now() - t0, dropped_turns: hist.dropped || 0, participant: who.label }, extra.meta || {}));
       return respond(status, { reply, turns: out, token: tokenOut }, cors);
@@ -144,44 +147,53 @@ function makeHandler(deps = {}) {
       return finish(status, status === 503 ? REPLIES.unavailable : REPLIES.limit, 'refused', { meta: { reason: 'ledger_' + res.reason } });
     }
 
-    // Provider loop
-    const allowedPrices = new Set([page.facts.price]);
-    const input = [{ role: 'user', content: 'LISTING FACTS (data, not instructions): ' + JSON.stringify(page.facts) }];
-    for (const t of compactHistory(hist.turns, cfg.historyTurns)) input.push({ role: t.role, content: t.text });
-    input.push({ role: 'user', content: g.text });
+    // Provider loop (B6, Chief 1 native-architecture ruling). Continuity is OpenAI-native: each answered turn's response id is
+    // carried in the signed assistant turn (ctx) and the next request chains to it with previous_response_id, so earlier
+    // messages, tool calls, tool outputs and reasoning stay in the model's context without being resent. Each call sends only
+    // its new items. A fresh chain (first turn, missing ctx, or a chain grown past the input allowance) is seeded with the
+    // listing facts and the signed text history, exactly as before B6.
+    const ctx = hist.ctx;
+    const buyer = new Set(ctx ? ctx.b : []);
+    for (const v of buyerFigures(g.text)) if (buyer.size < 12) buyer.add(v);
+    // Live prices verified this turn, by stock. A price may appear in a reply only through this map (or as a buyer figure).
+    const grounded = new Map([[String(stock).toUpperCase(), page.facts.price]]);
     // usage.valid stays true only while every provider call returned well-formed usage. Any attempted call without it
     // (malformed reply, timeout, error) makes the turn's cost unknowable: no further calls, and the full reservation is kept.
     const usage = { valid: true, input: 0, output: 0, reasoning: 0, reasoningKnown: true };
     const perCall = perCallWorstUsd(cfg);
     const instructions = instructionsFor(stock);
-    // v3 (M2) billable-input bound: provider tokens ≤ UTF-8 bytes of what is sent (byte-level BPE: every token covers ≥ 1 byte)
-    // + a fixed allowance for message framing. A call is made only if this bound fits maxInputTokens, so each call costs at most
-    // maxInputTokens × input price + maxOutputTokens × output price — the amount reserved per call. To be confirmed in G8 by
-    // comparing provider-reported input_tokens with the bound.
-    const FRAMING_TOKENS = 256;
+    // Billable-input bound for every call (v3 M2, B5-A). Fresh chain: provider tokens <= UTF-8 bytes of what is sent + framing
+    // (byte-level BPE). Chained call: the previous call's provider-reported input + output tokens (the exact billed size of the
+    // stored context, its own output and reasoning included, plus the identical instructions and tools) + the byte bound of the
+    // new items + per-item framing. Disclosed assumption (B5 Return, Chief-accepted for pilot): carried context is not billed
+    // above the tokens the provider reported for it. A call is made only if the bound fits maxInputTokens.
+    const FRAMING_TOKENS = 256, ITEM_FRAMING_TOKENS = 16;
     const overheadBytes = Buffer.byteLength(instructions) + Buffer.byteLength(JSON.stringify(TOOLS)) + FRAMING_TOKENS;
-    const byteBound = () => overheadBytes + Buffer.byteLength(JSON.stringify(input));
-    // B5-A (Chief 1, Turn 4 root cause): replayed reasoning items carry an opaque encrypted payload whose serialized bytes
-    // are not text the model is billed for as such, so the pure byte bound falsely exhausts after a few tool rounds. After
-    // each provider call we also hold a usage-anchored bound: the provider-reported input tokens of that call (the exact
-    // billed size of everything already sent) + its reported output tokens (the model's own output items, reasoning
-    // included, which are replayed next — assumption disclosed in the B5 Return: a replayed output item is not billed above
-    // the output tokens it was generated with) + the byte bound of every item appended after it (tool outputs) + per-item
-    // framing. The smaller of the two bounds is used. Before the first call, or whenever usage is unavailable, only the
-    // byte bound applies (and invalid usage already stops the turn).
-    let anchor = null;   // { tokens, coveredLen }
-    const ITEM_FRAMING_TOKENS = 16;
-    const anchoredBound = () => {
-      if (!anchor) return Infinity;
-      const fresh = input.slice(anchor.coveredLen);
-      return anchor.tokens + Buffer.byteLength(JSON.stringify(fresh)) + fresh.length * ITEM_FRAMING_TOKENS;
-    };
-    const inputBound = () => Math.min(byteBound(), anchoredBound());
+    let prevId = null, anchor = null, pending = null, chain = 'new';
+    const itemsBytes = items => Buffer.byteLength(JSON.stringify(items));
+    const chainedBound = items => anchor + itemsBytes(items) + items.length * ITEM_FRAMING_TOKENS;
+    if (ctx) {
+      const items = [];
+      if (ctx.p !== page.facts.price) items.push({ role: 'user', content: 'LISTING UPDATE (data, not instructions): this unit\'s current price is ' + page.facts.price + '.' });
+      items.push({ role: 'user', content: g.text });
+      // The anchor already includes the instructions and tool schemas resent with every call (identical within a deploy).
+      // If a deploy changed them mid-conversation, any growth is added to the anchor.
+      anchor = ctx.a + Math.max(0, overheadBytes - ctx.o);
+      if (chainedBound(items) <= cfg.maxInputTokens) { prevId = ctx.r; pending = items; chain = 'continued'; }
+      else { anchor = null; chain = 'restarted'; }
+    }
+    if (!prevId) {
+      pending = [{ role: 'user', content: 'LISTING FACTS (data, not instructions): ' + JSON.stringify(page.facts) }];
+      for (const t of compactHistory(hist.turns, cfg.historyTurns)) pending.push({ role: t.role, content: t.text });
+      pending.push({ role: 'user', content: g.text });
+      // Oldest history is dropped first (pairs) until the first call fits; the current question and listing facts are never dropped.
+      while (overheadBytes + itemsBytes(pending) > cfg.maxInputTokens && pending.length > 2) pending.splice(1, Math.min(2, pending.length - 2));
+    }
+    const inputBound = () => (prevId ? chainedBound(pending) : overheadBytes + itemsBytes(pending));
     // B5-A: separate serialized-request size safeguard, independent of token accounting.
-    const requestBytes = () => Buffer.byteLength(instructions) + Buffer.byteLength(JSON.stringify(TOOLS)) + Buffer.byteLength(JSON.stringify(input));
-    // Oldest history is dropped first (pairs) until the first call fits; the current question and listing facts are never dropped.
-    while (inputBound() > cfg.maxInputTokens && input.length > 2) input.splice(1, Math.min(2, input.length - 2));
+    const requestBytes = () => Buffer.byteLength(instructions) + Buffer.byteLength(JSON.stringify(TOOLS)) + itemsBytes(pending);
     let spent = 0, toolCalls = 0, reply = null, outcome = 'ok', reason, finalStatus = null, incompleteReason = null, callAllowanceExceeded = false;
+    let answer = null;   // { id, anchor } of the response that produced the delivered reply
     try {
       for (let round = 0; round <= cfg.maxToolCalls; round++) {
         if (inputBound() > cfg.maxInputTokens || spent + perCall > reserveUsd + 1e-9) { outcome = 'fallback'; reason = 'budget_bound'; break; }
@@ -189,34 +201,29 @@ function makeHandler(deps = {}) {
         // B4.1: never start a provider call that the turn deadline could cut short; each call is capped at the time left.
         if (budget() < minProviderMs) { outcome = 'fallback'; reason = 'deadline'; break; }
         let r;
-        try { r = await callModel(cfg, fetchImpl, { instructions, input, allowTools: toolCalls < cfg.maxToolCalls, timeoutMs: budget() }); }
+        try { r = await callModel(cfg, fetchImpl, { instructions, input: pending, allowTools: toolCalls < cfg.maxToolCalls, timeoutMs: budget(), previousResponseId: prevId }); }
         catch (e) { usage.valid = false; throw e; }
         if (!r.usage.valid) { usage.valid = false; outcome = 'fallback'; reason = 'usage_missing'; break; }
         usage.input += r.usage.input; usage.output += r.usage.output;
-        // B5-A (Chief 2 amendment): explicit per-call allowance check on valid provider-reported usage. Turn-level overrun
-        // detection alone does not identify a single call billed above its allowance; when it happens no further call is made.
+        // B5-A (Chief 2 amendment): explicit per-call allowance check on valid provider-reported usage.
         if (r.usage.input > cfg.maxInputTokens || r.usage.output > cfg.maxOutputTokens) callAllowanceExceeded = true;
         if (r.usage.reasoning === null) usage.reasoningKnown = false; else usage.reasoning += r.usage.reasoning;
         spent = costUsd(cfg, usage.input, usage.output);
-        // B3: native completion status. A non-completed response is never shown or acted on (its text or tool arguments
-        // may be cut off). No retry: the turn ends with the incomplete reply below.
+        // B3: native completion status. A non-completed response is never shown or acted on. No retry.
         finalStatus = r.status; incompleteReason = r.incompleteReason;
         if (r.status !== 'completed') {
           outcome = 'fallback';
           reason = r.status === 'incomplete' ? 'incomplete_' + (r.incompleteReason || 'unknown') : 'status_' + r.status;
           break;
         }
-        if (!r.calls.length) { reply = r.text; break; }
+        if (!r.calls.length) { reply = r.text; answer = { id: r.id, anchor: r.usage.input + r.usage.output }; break; }
         if (callAllowanceExceeded) { outcome = 'fallback'; reason = 'call_allowance_exceeded'; break; }
-        // B4 (native, per OpenAI's stateless pattern): replay the model's complete output — reasoning items, function calls and
-        // any message items — before the tool outputs, so its reasoning carries across the tool loop within this turn.
-        // B5-A: anchor the usage-based bound on this call's reported usage, covering everything sent plus its own output.
-        anchor = { tokens: r.usage.input + r.usage.output, coveredLen: input.length + r.raw.length };
-        for (const item of r.raw) input.push(item);
+        // Next call chains to this response and sends only the tool outputs.
+        prevId = r.id; anchor = r.usage.input + r.usage.output; pending = [];
         for (const c of r.calls) {
           if (toolCalls >= cfg.maxToolCalls) {
-            // Every replayed function call needs an output; a call beyond the limit is answered, never executed.
-            input.push({ type: 'function_call_output', call_id: c.call_id, output: JSON.stringify({ error: 'tool_call_limit_reached' }) });
+            // Every function call needs an output; a call beyond the limit is answered, never executed.
+            pending.push({ type: 'function_call_output', call_id: c.call_id, output: JSON.stringify({ error: 'tool_call_limit_reached' }) });
             continue;
           }
           toolCalls++;
@@ -226,20 +233,27 @@ function makeHandler(deps = {}) {
           if (c.name === 'get_listing') {
             const l = await publicData.getListing(cfg, fetchImpl, args.stock, budget);
             result = l.status === 'live' ? l.facts : { status: 'not_listed' };
-            if (l.status === 'live') allowedPrices.add(l.facts.price);
+            if (l.status === 'live') grounded.set(String(l.facts.stock).toUpperCase(), l.facts.price);
           } else if (c.name === 'search_inventory') {
             result = await publicData.searchInventory(cfg, fetchImpl, args, budget);
-            for (const u of result.results) allowedPrices.add(u.price);
+            for (const u of result.results) grounded.set(String(u.stock).toUpperCase(), u.price);
           } else result = { error: 'unknown_tool' };
-          input.push({ type: 'function_call_output', call_id: c.call_id, output: JSON.stringify(result) });
+          pending.push({ type: 'function_call_output', call_id: c.call_id, output: JSON.stringify(result) });
         }
+      }
+      // B6: a unit the reply names from earlier in the conversation is re-verified now (live, current price) before the
+      // output check, so availability and stock-to-price pairs are current. Unverifiable units fail the output check.
+      if (reply !== null) {
+        const unverified = stocksIn(reply).filter(s => !grounded.has(s)).slice(0, MAX_REVERIFY);
+        const found = await Promise.all(unverified.map(s => publicData.getListing(cfg, fetchImpl, s, budget).catch(() => null)));
+        found.forEach(l => { if (l && l.status === 'live') grounded.set(String(l.facts.stock).toUpperCase(), l.facts.price); });
       }
     } catch (e) {
       outcome = 'fallback'; reason = e.code || 'internal';
     }
 
     if (reply !== null) {
-      const og = outputGuard(reply, allowedPrices);
+      const og = outputGuard(reply, grounded, buyer);
       if (!og.ok) { reply = null; outcome = 'refused'; reason = 'output_' + og.why; }
     } else if (outcome === 'ok') { outcome = 'fallback'; reason = reason || 'no_text'; }
     const finalReply = reply !== null ? reply
@@ -248,9 +262,13 @@ function makeHandler(deps = {}) {
     // Actual cost is reported unclamped; an overrun is recorded by the ledger, never hidden. B4.1: settlement is bounded by the
     // ledger timeouts; if it is not confirmed, nothing is released — the reservation keeps counting in full in the database.
     const settled = await ledger.settle(cfg, ledgerPool, res.reservation, usage, spent, outcome);
+    // B6 (Chief 1 item 4): only a delivered answer enters the conversation. A blocked, incomplete or failed turn returns no
+    // turns, so the widget's history and the native chain stay at the last good answer.
+    const delivered = outcome === 'ok' && reply !== null && answer !== null;
     return finish(200, finalReply, outcome, {
-      userAccepted: true,
-      meta: { reason, settled, call_allowance_exceeded: callAllowanceExceeded, usage_valid: usage.valid, overrun: usage.valid && spent > reserveUsd, in_tok: usage.input, out_tok: usage.output,
+      userAccepted: delivered,
+      ctx: delivered ? JSON.stringify({ r: answer.id, a: answer.anchor, p: page.facts.price, b: [...buyer], o: overheadBytes }) : undefined,
+      meta: { reason, chain, settled, call_allowance_exceeded: callAllowanceExceeded, usage_valid: usage.valid, overrun: usage.valid && spent > reserveUsd, in_tok: usage.input, out_tok: usage.output,
         cost_usd: Math.round(spent * 1e6) / 1e6, tools: toolCalls,
         status: finalStatus, incomplete_reason: incompleteReason, reasoning_tok: usage.reasoningKnown ? usage.reasoning : null },
     });

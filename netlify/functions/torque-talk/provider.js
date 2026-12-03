@@ -1,5 +1,7 @@
 'use strict';
-// OpenAI Responses API call. One attempt, no retry, hard timeout, store:false. Stateless: the full input is resent.
+// OpenAI Responses API call. One attempt, no retry, hard timeout. B6 (Chief 1 native-architecture ruling, Owner retention
+// decision): store:true with previous_response_id chaining — OpenAI keeps the conversation (messages, tool calls and outputs,
+// reasoning) as application state for its default 30-day retention, so each call sends only the new items.
 const OPENAI_URL = 'https://api.openai.com/v1/responses';
 
 class ProviderError extends Error { constructor(code) { super(code); this.name = 'ProviderError'; this.code = code; } }
@@ -27,7 +29,7 @@ const TOOLS = [
 
 // B4.1: timeoutMs (optional) is the turn's remaining budget; the call (headers and body) is aborted at the earlier of
 // providerTimeoutMs and that budget. An abort is a provider_timeout: usage is unknown, so the full reservation is kept.
-async function callModel(cfg, fetchImpl, { instructions, input, allowTools, timeoutMs }) {
+async function callModel(cfg, fetchImpl, { instructions, input, allowTools, timeoutMs, previousResponseId }) {
   const ms = Math.min(cfg.providerTimeoutMs, Number.isFinite(timeoutMs) ? Math.max(0, timeoutMs) : cfg.providerTimeoutMs);
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), ms);
@@ -39,7 +41,8 @@ async function callModel(cfg, fetchImpl, { instructions, input, allowTools, time
         signal: ctl.signal,
         headers: { Authorization: `Bearer ${cfg.openaiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: cfg.model, instructions, input, store: false,
+          model: cfg.model, instructions, input, store: true,
+          ...(previousResponseId ? { previous_response_id: previousResponseId } : {}),
           max_output_tokens: cfg.maxOutputTokens, reasoning: { effort: cfg.reasoningEffort },
           tools: allowTools ? TOOLS : [], parallel_tool_calls: false,
         }),
@@ -53,7 +56,7 @@ async function callModel(cfg, fetchImpl, { instructions, input, allowTools, time
   } finally {
     clearTimeout(timer);
   }
-  if (!j || !Array.isArray(j.output)) throw new ProviderError('provider_shape');
+  if (!j || !Array.isArray(j.output) || typeof j.id !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(j.id)) throw new ProviderError('provider_shape');
   const u = j.usage || {};
   const valid = Number.isInteger(u.input_tokens) && u.input_tokens >= 0 && Number.isInteger(u.output_tokens) && u.output_tokens >= 0;
   const rt = u.output_tokens_details && u.output_tokens_details.reasoning_tokens;
@@ -67,7 +70,7 @@ async function callModel(cfg, fetchImpl, { instructions, input, allowTools, time
   const calls = j.output.filter(o => o.type === 'function_call');
   const text = j.output.filter(o => o.type === 'message').flatMap(o => o.content || [])
     .filter(c => c.type === 'output_text').map(c => c.text).join('').trim();
-  return { calls, text, usage, status, incompleteReason: reason, raw: j.output };
+  return { id: j.id, calls, text, usage, status, incompleteReason: reason };
 }
 
 module.exports = { callModel, TOOLS, ProviderError, OPENAI_URL };

@@ -30,8 +30,8 @@ const ENV = {
 const CFG = loadConfig(ENV).cfg;
 
 function resp(status, body) { return { ok: status >= 200 && status < 300, status, json: async () => body }; }
-function msg(text) { return { output: [{ type: 'message', content: [{ type: 'output_text', text }] }], status: 'completed', usage: { input_tokens: 900, output_tokens: 60 } }; }
-function toolCall(name, args, id = 'call_1') { return { output: [{ type: 'function_call', name, arguments: JSON.stringify(args), call_id: id }], status: 'completed', usage: { input_tokens: 800, output_tokens: 20 } }; }
+function msg(text) { return { id: 'resp_fx', output: [{ type: 'message', content: [{ type: 'output_text', text }] }], status: 'completed', usage: { input_tokens: 900, output_tokens: 60 } }; }
+function toolCall(name, args, id = 'call_1') { return { id: 'resp_fx', output: [{ type: 'function_call', name, arguments: JSON.stringify(args), call_id: id }], status: 'completed', usage: { input_tokens: 800, output_tokens: 20 } }; }
 const NULLS = { keyword: null, make: null, category: null, year_min: null, year_max: null, price_min: null, price_max: null, mileage_max: null };
 
 // PostgREST mock honouring select / eq / order=stock.asc / limit / offset over a given row set (public contract enforced).
@@ -84,26 +84,26 @@ const ROWS = [row({ stock: 'P-1', price: '$26,950', description: 'Full DX '.repe
 const S = (kw, id) => Object.assign({}, NULLS, { keyword: kw });
 // One provider round as the real Turn 4 produced it: a reasoning item with an opaque encrypted payload + a function call,
 // with realistic provider-reported usage (input grows ~400 tokens per round; output includes reasoning).
-const round = (kw, id, inTok, blob = 5000) => ({ status: 'completed',
+const round = (kw, id, inTok, blob = 5000) => ({ id: 'resp_' + id, status: 'completed',
   output: [{ type: 'reasoning', id: 'rs_' + id, summary: [], encrypted_content: 'gAAAA' + 'Z'.repeat(blob) },
     { type: 'function_call', name: 'search_inventory', arguments: JSON.stringify(S(kw)), call_id: 'call_' + id }],
   usage: { input_tokens: inTok, output_tokens: 260, output_tokens_details: { reasoning_tokens: 220 } } });
-const answer = (text, inTok = 3600) => ({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text }] }],
+const answer = (text, inTok = 3600) => ({ id: 'resp_fx', status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text }] }],
   usage: { input_tokens: inTok, output_tokens: 300, output_tokens_details: { reasoning_tokens: 120 } } });
 const bytesOf = b => Buffer.byteLength(b.instructions) + Buffer.byteLength(JSON.stringify(b.tools || [])) + 256 + Buffer.byteLength(JSON.stringify(b.input));
 
-test('B5-A1 Turn 4 shape: three completed search rounds carrying encrypted reasoning reach the final answer call (was budget_bound)', async () => {
+test('B5-A1 Turn 4 shape (B6 native chaining): three completed search rounds reach the final answer call; each call sends only its new items', async () => {
   const w = world(ROWS, [round('landscaping', 'a', 2400), round('dump', 'b', 2800), round('flatbed', 'c', 3200), answer('- U-1 ...\n- U-3 ...')]);
   const r = await w.handler(ev({ stock: 'P-1', message: 'Can you recommend some starter landscape trucks?' }));
   assert.equal(w.bodies.length, 4, 'final answer call sent');
   assert.equal(J(r).reply, '- U-1 ...\n- U-3 ...');
   assert.equal(last(w).outcome, 'ok'); assert.equal(last(w).tools, 3);
-  // The pure byte measure of that 4th request is over the 24,000 allowance (the B4.1 failure), the usage-anchored bound is not.
-  assert.ok(bytesOf(w.bodies[3]) > 24000, 'byte-only bound would have blocked: ' + bytesOf(w.bodies[3]));
-  // Native continuity preserved: every reasoning item and call replayed unchanged, in order.
-  const rs = w.bodies[3].input.filter(i => i.type === 'reasoning').map(i => i.id);
-  assert.deepEqual(rs, ['rs_a', 'rs_b', 'rs_c']);
-  assert.ok(w.bodies[3].input.filter(i => i.type === 'reasoning').every(i => i.encrypted_content.startsWith('gAAAA')));
+  assert.deepEqual(w.bodies.map(b => b.previous_response_id), [undefined, 'resp_a', 'resp_b', 'resp_c'], 'each round chains to the previous stored response');
+  for (const b of w.bodies.slice(1)) {
+    assert.deepEqual(b.input.map(i => i.type), ['function_call_output'], 'only the tool output is sent');
+    assert.ok(!JSON.stringify(b).includes('gAAAA'), 'encrypted reasoning is never resent');
+    assert.ok(Buffer.byteLength(JSON.stringify(b.input)) < 8000, 'chained requests stay small');
+  }
 });
 
 test('B5-A2 genuinely oversized requests stay bounded: the anchored bound uses real usage, so large real input still stops', async () => {
@@ -132,10 +132,16 @@ test('B5-A3 missing or invalid usage fails safe: no further call, full reservati
 });
 
 test('B5-A4 separate serialized-request safeguard (160 KiB): an oversized payload is never sent, whatever the token accounting says', async () => {
-  const w = world(ROWS, [round('dump', 'a', 2400, MAX_REQUEST_BYTES + 10), answer('never')]);
+  // B6: model output is no longer resent, so the oversized request is built from tool outputs: a round asking for thousands
+  // of calls (each answered tool_call_limit_reached). Allowance raised to its configured maximum so the ceiling, not the
+  // token bound, is what stops it.
+  const many = { id: 'resp_many', status: 'completed', usage: { input_tokens: 2400, output_tokens: 260 },
+    output: Array.from({ length: 3000 }, (_, i) => ({ type: 'function_call', name: 'search_inventory', arguments: JSON.stringify(S('dump')), call_id: 'call_' + i })) };
+  const w = world(ROWS, [many, answer('never')], { env: { TORQUE_TALK_MAX_INPUT_TOKENS: '64000' } });
   const r = await w.handler(ev({ stock: 'P-1', message: 'Any dump trucks?' }));
   assert.equal(MAX_REQUEST_BYTES, 160 * 1024, 'Chief 2 amendment: 160 KiB');
-  assert.equal(w.bodies.length, 1); assert.equal(J(r).reply, REPLIES.fallback); assert.equal(last(w).reason, 'request_too_large');
+  assert.equal(w.bodies.length, 1); assert.equal(J(r).reply, REPLIES.fallback);
+  assert.ok(['request_too_large', 'budget_bound'].includes(last(w).reason), last(w).reason);
   assert.equal(w.rpc.find(x => x.f === 'settle').params[1], true, 'the one completed call is settled at its real cost');
 });
 

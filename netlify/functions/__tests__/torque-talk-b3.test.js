@@ -30,8 +30,8 @@ const ENV = {
 const CFG = loadConfig(ENV).cfg;
 
 function resp(status, body) { return { ok: status >= 200 && status < 300, status, json: async () => body }; }
-function msg(text) { return { output: [{ type: 'message', content: [{ type: 'output_text', text }] }], status: 'completed', usage: { input_tokens: 900, output_tokens: 60 } }; }
-function toolCall(name, args, id = 'call_1') { return { output: [{ type: 'function_call', name, arguments: JSON.stringify(args), call_id: id }], status: 'completed', usage: { input_tokens: 800, output_tokens: 20 } }; }
+function msg(text) { return { id: 'resp_fx', output: [{ type: 'message', content: [{ type: 'output_text', text }] }], status: 'completed', usage: { input_tokens: 900, output_tokens: 60 } }; }
+function toolCall(name, args, id = 'call_1') { return { id: 'resp_fx', output: [{ type: 'function_call', name, arguments: JSON.stringify(args), call_id: id }], status: 'completed', usage: { input_tokens: 800, output_tokens: 20 } }; }
 const NULLS = { keyword: null, make: null, category: null, year_min: null, year_max: null, price_min: null, price_max: null, mileage_max: null };
 
 // PostgREST mock honouring select / eq / order=stock.asc / limit / offset over a given row set (public contract enforced).
@@ -78,7 +78,7 @@ function ev(body) {
 const J = r => JSON.parse(r.body || '{}');
 
 
-const resp_ = (output, status, extra = {}) => Object.assign({ output, status, usage: { input_tokens: 900, output_tokens: 600, output_tokens_details: { reasoning_tokens: 410 } } }, extra);
+const resp_ = (output, status, extra = {}) => Object.assign({ id: 'resp_fx', output, status, usage: { input_tokens: 900, output_tokens: 600, output_tokens_details: { reasoning_tokens: 410 } } }, extra);
 const msgOut = text => [{ type: 'message', content: [{ type: 'output_text', text }] }];
 const ROWS = [row({ stock: 'P-1', price: '$26,950' }), row({ id: 'x2', stock: 'D-1', price: '$10,500', category: 'Trucks', subcategory: 'Dump Truck' })];
 const settleOf = w => w.rpc.find(c => c.f === 'settle').params;   // [reservation, valid, input, output, actual, outcome]
@@ -96,7 +96,7 @@ test('B3-S1 incomplete (max_output_tokens) final answer: partial text NEVER show
   const m = metaOf(w);
   assert.equal(m.status, 'incomplete'); assert.equal(m.incomplete_reason, 'max_output_tokens'); assert.equal(m.reasoning_tok, 410);
   assert.equal(m.reason, 'incomplete_max_output_tokens');
-  assert.equal(r.turns[1].text, REPLIES.incomplete, 'history holds the incomplete notice, never the partial text');
+  assert.deepEqual(r.turns, [], 'B6: an incomplete turn never enters the conversation (neither the notice nor the partial text)');
 });
 
 test('B3-S2 incomplete response carrying a tool call: the (possibly cut) call is never executed', async () => {
@@ -122,14 +122,14 @@ test('B3-S3 other non-completed statuses (content_filter, failed, missing) → g
 });
 
 test('B3-S4 completed turns: reply shown; status and summed reasoning tokens recorded; unknown reasoning → null', async () => {
-  const tool = { output: [{ type: 'function_call', name: 'get_listing', arguments: '{"stock":"D-1"}', call_id: 'c1' }], status: 'completed',
+  const tool = { id: 'resp_fx', output: [{ type: 'function_call', name: 'get_listing', arguments: '{"stock":"D-1"}', call_id: 'c1' }], status: 'completed',
     usage: { input_tokens: 800, output_tokens: 120, output_tokens_details: { reasoning_tokens: 100 } } };
   const w = world(ROWS, [tool, resp_(msgOut('D-1 is a dump truck listed at $10,500.'), 'completed')]);
   const r = J(await w.handler(ev({ stock: 'P-1', message: 'Compare to D-1' })));
   assert.equal(r.reply, 'D-1 is a dump truck listed at $10,500.');
   const m = metaOf(w);
   assert.equal(m.outcome, 'ok'); assert.equal(m.status, 'completed'); assert.equal(m.incomplete_reason, null); assert.equal(m.reasoning_tok, 510);
-  const w2 = world(ROWS, [{ output: msgOut('It has a steel bed.'), status: 'completed', usage: { input_tokens: 900, output_tokens: 40 } }]);
+  const w2 = world(ROWS, [{ id: 'resp_fx', output: msgOut('It has a steel bed.'), status: 'completed', usage: { input_tokens: 900, output_tokens: 40 } }]);
   await w2.handler(ev({ stock: 'P-1', message: 'Bed?' }));
   assert.equal(metaOf(w2).reasoning_tok, null, 'provider did not report reasoning tokens');
   assert.ok(!JSON.stringify(w.logs).includes('dump truck listed'), 'metadata holds no reply text');
