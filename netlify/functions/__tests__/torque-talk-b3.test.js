@@ -135,15 +135,15 @@ test('B3-S4 completed turns: reply shown; status and summed reasoning tokens rec
   assert.ok(!JSON.stringify(w.logs).includes('dump truck listed'), 'metadata holds no reply text');
 });
 
-test('B3-L1 output allowance 1,500 sent to the provider; reservation reconciled to $0.0070 per turn (≤ $0.05 ledger max)', async () => {
+test('B3-L1 output allowance sent to the provider equals config (B4: 6,000); reservation reconciled (B4: $0.0216 per turn, ≤ $0.05 ledger max)', async () => {
   const CFG = loadConfig(ENV).cfg;
-  assert.equal(CFG.maxOutputTokens, 1500);
-  assert.ok(Math.abs(perCallWorstUsd(CFG) - (10000 * 0.10 + 1500 * 0.50) / 1e6) < 1e-12);
-  assert.equal(turnReserveUsd(CFG), 0.007);
+  assert.equal(CFG.maxOutputTokens, 6000);
+  assert.ok(Math.abs(perCallWorstUsd(CFG) - (24000 * 0.10 + 6000 * 0.50) / 1e6) < 1e-12);
+  assert.equal(turnReserveUsd(CFG), 0.0216);
   const w = world(ROWS, [resp_(msgOut('ok'), 'completed')]);
   await w.handler(ev({ stock: 'P-1', message: 'Hi' }));
-  assert.equal(w.bodies[0].max_output_tokens, 1500);
-  assert.equal(w.rpc.find(c => c.f === 'reserve').params.includes(0.007), true, 'reserved $0.0070');
+  assert.equal(w.bodies[0].max_output_tokens, 6000);
+  assert.equal(w.rpc.find(c => c.f === 'reserve').params.includes(0.0216), true, 'reserved $0.0216');
 });
 
 test('B3-I1 starter-business guidance: work-ready affordable units first; body/upfit/setup needs and cost stated plainly', () => {

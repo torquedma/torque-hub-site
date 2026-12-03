@@ -36,7 +36,7 @@ async function callModel(cfg, fetchImpl, { instructions, input, allowTools }) {
       headers: { Authorization: `Bearer ${cfg.openaiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: cfg.model, instructions, input, store: false,
-        max_output_tokens: cfg.maxOutputTokens,
+        max_output_tokens: cfg.maxOutputTokens, reasoning: { effort: cfg.reasoningEffort },
         tools: allowTools ? TOOLS : [], parallel_tool_calls: false,
       }),
     });

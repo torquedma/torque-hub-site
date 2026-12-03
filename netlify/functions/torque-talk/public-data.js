@@ -8,17 +8,21 @@ const PUBLIC_CONTRACT = ['stock', 'year', 'make', 'model', 'trim', 'price', 'pho
   'id', 'buyer_intelligence', 'listing_state', 'public_phone', 'cta_phone', 'tracking_scope', 'public_street', 'public_city',
   'public_state', 'public_zip', 'public_geo_scope'];
 
-// What Torque Talk actually reads (a strict subset). No phones, street, photos, ids or buyer_intelligence reach the model.
+// What Torque Talk actually reads (a strict subset). No phones, street, photos or ids reach the model. B4: the published
+// Walkaround (buyer_intelligence) is read, but only its buyer-facing fields reach the model (see walkaroundOf).
 const LISTING_COLUMNS = ['stock', 'year', 'make', 'model', 'trim', 'price', 'dealer', 'category', 'subcategory', 'mileage',
   'engine', 'horsepower', 'hours', 'fuel', 'condition', 'transmission', 'drivetrain', 'description', 'sold', 'listing_state',
-  'public_city', 'public_state'];
+  'public_city', 'public_state', 'buyer_intelligence'];
 const SEARCH_COLUMNS = ['stock', 'year', 'make', 'model', 'trim', 'price', 'category', 'subcategory', 'mileage', 'hours', 'sold',
   'listing_state', 'public_city', 'public_state'];
 
 const STOCK_RE = /^[A-Za-z0-9][A-Za-z0-9-]{1,23}$/;
 const TEXT_FILTER_RE = /^[A-Za-z0-9 &/-]{1,40}$/;
-const DESCRIPTION_MAX = 900;          // the page's own unit (B2)
-const OTHER_DESCRIPTION_MAX = 400;    // a second unit looked up by stock (B2)
+// B4: complete published descriptions for every unit (live maximum 3,664 characters on 2026-12-02). The cap is a safety
+// limit only, well above any live description; it no longer trims content to save tokens.
+const DESCRIPTION_MAX = 6000;
+// B4: published Walkaround limits (live maxima on 2026-12-02: 2 Torque Take paragraphs, 6 checklist items).
+const WALK_TEXT_MAX = 1500, WALK_ITEMS_MAX = 8;
 const SEARCH_PAGE = 1000;             // PostgREST page size; pages are read until a short page (the whole eligible marketplace)
 const SEARCH_MAX_PAGES = 20;          // safety stop only (20,000 rows); hitting it is an error, never a silent truncation
 const SEARCH_RESULTS = 5;
@@ -65,25 +69,46 @@ async function rest(cfg, fetchImpl, query) {
   return rows;
 }
 
-function toFacts(row, descMax = DESCRIPTION_MAX) {
+// B4: the buyer-facing fields of the PUBLISHED Walkaround — exactly what the VDP renders (title, Torque Take, Buyer Checklist
+// "makes_it_a_yes" and its optional footer) plus the buyer question. Never sent: the dormant makes_it_a_walk list, version,
+// uncertainty_type or any other key. Missing, malformed or empty → null (abstentions and holds send nothing).
+function walkaroundOf(bi) {
+  if (!bi || typeof bi !== 'object' || Array.isArray(bi)) return null;
+  const txt = v => (typeof v === 'string' && v.trim() ? v.trim().slice(0, WALK_TEXT_MAX) : null);
+  const list = v => (Array.isArray(v) ? v.map(txt).filter(Boolean).slice(0, WALK_ITEMS_MAX) : []);
+  const df = bi.decision_factors && typeof bi.decision_factors === 'object' ? bi.decision_factors : {};
+  const w = {};
+  if (txt(bi.title)) w.title = txt(bi.title);
+  const take = list(bi.torque_take);
+  if (take.length) w.torque_take = take;
+  const checks = list(df.makes_it_a_yes);
+  if (checks.length) w.buyer_checklist = checks;
+  if (checks.length && txt(df.makes_it_a_yes_footer)) w.checklist_note = txt(df.makes_it_a_yes_footer);
+  if (txt(bi.buyer_question)) w.buyer_question = txt(bi.buyer_question);
+  return Object.keys(w).length ? w : null;
+}
+
+function toFacts(row) {
   const f = {};
   for (const c of LISTING_COLUMNS) {
-    if (c === 'sold' || c === 'listing_state') continue;
+    if (c === 'sold' || c === 'listing_state' || c === 'buyer_intelligence') continue;
     if (row[c] !== null && row[c] !== undefined && row[c] !== '') f[c] = row[c];
   }
-  if (typeof f.description === 'string') f.description = f.description.slice(0, descMax);
+  if (typeof f.description === 'string') f.description = f.description.slice(0, DESCRIPTION_MAX);
   f.price = parsePrice(row.price);
+  const w = walkaroundOf(row.buyer_intelligence);
+  if (w) f.walkaround = w;
   return f;
 }
 
 // One unit by stock. Returns { status: 'live', facts } | { status: 'not_listed' } | { status: 'invalid' } | { status: 'ambiguous' }.
-async function getListing(cfg, fetchImpl, stock, descMax = DESCRIPTION_MAX) {
+async function getListing(cfg, fetchImpl, stock) {
   if (typeof stock !== 'string' || !STOCK_RE.test(stock)) return { status: 'invalid' };
   const q = `select=${LISTING_COLUMNS.join(',')}&stock=eq.${encodeURIComponent(stock)}&listing_state=eq.live&limit=2`;
   const rows = (await rest(cfg, fetchImpl, q)).filter(isLive);
   if (rows.length === 0) return { status: 'not_listed' };
   if (rows.length > 1) return { status: 'ambiguous' };
-  return { status: 'live', facts: toFacts(rows[0], descMax) };
+  return { status: 'live', facts: toFacts(rows[0]) };
 }
 
 function cleanFilters(f) {
@@ -189,5 +214,5 @@ async function searchInventory(cfg, fetchImpl, filters) {
   return { filters: f, total_matches: scored.length, results };
 }
 
-module.exports = { PUBLIC_CONTRACT, LISTING_COLUMNS, SEARCH_COLUMNS, STOCK_RE, DESCRIPTION_MAX, OTHER_DESCRIPTION_MAX, getListing, searchInventory, keywordConcepts, USE_BODIES,
+module.exports = { PUBLIC_CONTRACT, LISTING_COLUMNS, SEARCH_COLUMNS, STOCK_RE, DESCRIPTION_MAX, getListing, searchInventory, keywordConcepts, USE_BODIES, walkaroundOf,
   cleanFilters, parsePrice, parseCount, PublicDataError };
