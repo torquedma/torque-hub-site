@@ -1,0 +1,161 @@
+{
+ "_note": "READ-ONLY capture of production public.inventory.photos for the three Owner-selected heroes, 2026-12-03 ~04:40Z, after Fresh -927/-929 swaps (HERO-PHOTO-KEEP-001). Exact stored objects.",
+ "photos": {
+  "DBT-7872": [
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/1816428/1f53407c-f9f8-497c-8d07-3f2502cd9944-2.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 2
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/1816428/d8264945-0201-4229-a968-0b0569dd24ae-3.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 3
+   }
+  ],
+  "DBT-7992": [
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/d5c54da1-4c35-4125-bbd0-9717ac84e076-1.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 2
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/08b1ddf0-f2f9-4e4e-992f-27d2a3c03dfd-2.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 3
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/d6c1763c-7d73-4869-be7c-36801cf78bb8-3.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 4
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/c4664548-2081-4d8a-ba78-fd3fec09eac4-4.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 5
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/170bc2a4-9745-47a3-a2b4-413cf2234403-5.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 6
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/a7364e69-272a-4f38-8116-aa337350d3ae-6.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 7
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/48a876b8-f0a3-4eb2-959c-1a930fb98107-7.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 8
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/ad34290a-d19d-42a6-adc4-534def22e9e1-8.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 9
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/82de92fe-efed-4327-a2df-8e3d85784c64-10.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 10
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/dd235faa-e013-4c2c-a86f-31cf413e8da0-11.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 11
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/3ccd6e93-e007-4142-bdec-c0e990ddc86f-12.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 12
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/f4e9febd-d467-49bd-8126-e2a4a9d0c0e9-9.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 13
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/1b8005d2-15d3-4a89-97cf-e7bdc47a8c79-13.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 14
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/04eef779-d9da-48cb-9ad0-874c35f18b0f-14.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 15
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/1787ddfd-46da-42e9-8005-a056f380f806-15.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 16
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/17f5e65d-ccdc-424d-a759-b182c3c86ff3-16.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 17
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/fd785ff5-878a-44f8-8fa6-9da0c8784911-17.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 18
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/16b1e527-c6c7-4390-9b69-79f212c83557-18.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 19
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/15662fa1-df8a-452f-b8b4-f0e155e26fa4-19.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 20
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/1e7c57ff-7d36-48d2-9a8b-84b4ac103810-20.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 21
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/ae87b61d-e5ae-4f84-b592-8f6423d1f5d6-23.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 22
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/23ca5b17-77a2-40d1-92ab-447d7173b968-21.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 23
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/2251270/91cf0eac-1845-472a-b1d3-4306cd708620-22.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 24
+   }
+  ],
+  "DBT-DB7067": [
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/840637/9FF63A33-0CC2-4DE9-AF7E-DBE91F93C7FB.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 4
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/840637/ABC1B67F-F327-4CFB-BDA8-A11D38D691AC.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 3
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/840637/55F4B480-9BF4-49A1-A08B-478FE50FCACA.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 2
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/840637/5A2C2889-4930-44C5-81D0-58E832830990.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 5
+   },
+   {
+    "url": "https://static.overfuel.com/photos-overlay/1320/840637/A98D50BF-2558-42A1-BDA5-7EE42653278D.webp?v=d59ad6d7",
+    "isstock": 0,
+    "sortorder": 6
+   }
+  ]
+ }
+}

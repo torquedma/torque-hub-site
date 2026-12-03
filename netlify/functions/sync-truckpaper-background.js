@@ -10,6 +10,7 @@ const { isValidVin } = require('./lib/vin-decode');
 const { isDraftLifecycleDealer } = require('./lib/draft-lifecycle-dealers');
 const { checkSharedSecret, authMode } = require('./lib/internal-auth');
 const { bindApifyRun, readBindingConfig, itemsDealerMismatch } = require('./lib/apify-run-binding');
+const { preserveSelectedHero } = require('./lib/preserve-hero-photo');
 
 // Strip marketing filler after a dash/em-dash separator, e.g.
 // "Cummins ISB 6.7L - Powerful and efficient" → "Cummins ISB 6.7L"
@@ -520,6 +521,14 @@ function classifySellerSoldMarker(text) {
 exports.classifySellerSoldMarker = classifySellerSoldMarker;
 exports.excludeDbtBrandedPhotos = excludeDbtBrandedPhotos;
 exports.DBT_BRANDED_PHOTO_URL_MD5 = DBT_BRANDED_PHOTO_URL_MD5;
+
+// 2026-12-03 HERO-PHOTO-KEEP-001 (Chief Sam 1 DeBary hero durability ruling; Fresh -926/-927/-929): on an UPDATE of an
+// existing live row for these dealers, the stored hero (photos[0]) stays first while the feed still carries it (stable
+// photo identity, lib/preserve-hero-photo.js). The feed still owns membership: new photos are accepted, withdrawn photos
+// are removed, the rest keep feed order. If the stored hero disappears, the feed's own hero rule applies. INSERT and D1
+// resurrection are unchanged. Extending the standard to another dealer = adding its exact dealer name here.
+const HERO_PRESERVE_DEALERS = new Set(['DeBary Truck Sales']);
+exports.HERO_PRESERVE_DEALERS = HERO_PRESERVE_DEALERS;
 // Applies the CAS predicates of a decided write and asks for the affected row ids back.
 function sellerCas(q, d) {
   q = q.eq('id', d.rowId).eq('status', d.expect.status);
@@ -783,7 +792,7 @@ exports.handler = async (event) => {
   // Get existing rows (stock + source_listing_id for dual-key upsert)
   const { data: existing } = await supabase
     .from('inventory')
-    .select('id,stock,source_listing_id,subcategory_locked,model_locked,vin_locked,source_url,provenance,vin,condition,mileage,status,price,updated_at')
+    .select('id,stock,source_listing_id,subcategory_locked,model_locked,vin_locked,source_url,provenance,vin,condition,mileage,status,price,updated_at,photos')
     .eq('dealer', dealer)
     .eq('sold', false);
 
@@ -1037,6 +1046,11 @@ exports.handler = async (event) => {
         // T1.2-A: stamp provenance BEFORE generateDescription so the generator (first consumer) can
         // read unit.provenance for provenance-aware Mileage/Hours rendering.
         const existingRowForProv = matchedExistingRow || existingByStock.get(stock) || null;
+
+        // HERO-PHOTO-KEEP-001 (see HERO_PRESERVE_DEALERS): live existing rows only; never INSERT or resurrection.
+        if (isExisting && !isResurrection && HERO_PRESERVE_DEALERS.has(dealer) && existingRowForProv) {
+          unit.photos = preserveSelectedHero(existingRowForProv.photos, unit.photos);
+        }
 
         // 2026-10-01 P4 STAGE 1 (Chief): every VIN decision is made HERE, before provFactSubset /
         // stampFacts and before generateDescription, so provenance and the "- VIN:" DX line can
