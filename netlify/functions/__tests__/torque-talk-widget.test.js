@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const WIDGET = path.join(__dirname, '../../../js/torque-talk-widget.js');
-const { nounFor, placeholderFor } = require(WIDGET);
+const { nounFor, placeholderFor, netlifyPreviewHost } = require(WIDGET);
 
 test('W1 Owner examples: truck / trailer / tractor / excavator / forklift', () => {
   assert.equal(placeholderFor(null, 'Trucks', 'Cab & Chassis'), 'Ask me anything about this truck...');
@@ -46,4 +46,16 @@ test('W4 widget source: inline bar in #tt-slot, no floating launcher or orange b
   const html = fs.readFileSync(path.join(__dirname, '../../../vehicle.html'), 'utf8');
   assert.match(html, /<div class="tt-slot" id="tt-slot"><\/div>/);
   assert.match(html, /<script src="\/js\/torque-talk-widget\.js" defer><\/script>/);
+});
+
+test('W5 B6.1-L login: only non-production Netlify hosts skip the pass gate; production keeps credentials omitted', () => {
+  for (const h of ['site-tech-torque-talk-a1-local--torque-hub-site.netlify.app', '6b11bec72fd9daf45ca2a79c--torque-hub-site.netlify.app',
+    'deploy-preview-12--torque-hub-site.netlify.app']) assert.equal(netlifyPreviewHost(h), true, h);
+  for (const h of ['hub.torquedma.com', 'torque-hub-site.netlify.app', 'main--torque-hub-site.netlify.app', 'evil--torque-hub-site.netlify.app.evil.com',
+    'x--other-site.netlify.app', 'localhost', '']) assert.equal(netlifyPreviewHost(h), false, h);
+  const src = fs.readFileSync(WIDGET, 'utf8');
+  assert.match(src, /var CREDENTIALS = PREVIEW_HOST \? 'same-origin' : 'omit';/);
+  assert.equal((src.match(/credentials: CREDENTIALS/g) || []).length, 2, 'both fetches use the host-scoped credentials');
+  assert.doesNotMatch(src, /credentials: 'include'/);
+  assert.match(src, /if \(!pass && slot\.getAttribute\('data-tt-public'\) !== '1' && !PREVIEW_HOST\) return;/);
 });

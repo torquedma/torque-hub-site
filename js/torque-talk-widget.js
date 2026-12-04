@@ -27,7 +27,14 @@
     var n = nounFor(category, subcategory);
     return 'Ask me anything about this ' + (n || 'listing') + '...';
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { nounFor: nounFor, placeholderFor: placeholderFor }; }
+  // Netlify-protected previews (B6.1 login): on a non-production Netlify host (branch alias or deploy permalink, never
+  // main-- or the production domain) Netlify's own preview password guards the page and this function. There the widget
+  // checks availability without a pass and sends same-origin credentials so Netlify's login cookie reaches the function.
+  // Production hosts keep the original behaviour (pass or data-tt-public only; credentials omitted).
+  function netlifyPreviewHost(host) {
+    return /^[a-z0-9-]+--torque-hub-site\.netlify\.app$/.test(host) && !/^main--/.test(host);
+  }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { nounFor: nounFor, placeholderFor: placeholderFor, netlifyPreviewHost: netlifyPreviewHost }; }
   if (typeof document === 'undefined') return;
 
   var ENDPOINT = '/.netlify/functions/torque-talk';
@@ -52,6 +59,8 @@
     }
     try { return window.sessionStorage.getItem(PASS_KEY); } catch (e) { return null; }
   }
+  var PREVIEW_HOST = typeof window !== 'undefined' && window.location ? netlifyPreviewHost(window.location.hostname) : false;
+  var CREDENTIALS = PREVIEW_HOST ? 'same-origin' : 'omit';
   function authHeaders(pass, extra) {
     var h = extra || {};
     if (pass) h['X-Torque-Talk-Pass'] = pass;
@@ -230,7 +239,7 @@
       line('user', text);
       var pending = line('assistant tt-pending', 'Thinking…');
       fetch(ENDPOINT, {
-        method: 'POST', headers: authHeaders(pass, { 'Content-Type': 'application/json' }), credentials: 'omit',
+        method: 'POST', headers: authHeaders(pass, { 'Content-Type': 'application/json' }), credentials: CREDENTIALS,
         body: JSON.stringify({ stock: stock, message: text, token: state.token, history: state.history }),
       }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, body: j }; });
@@ -264,9 +273,9 @@
     if (document.getElementById('sold-banner-tpl')) return;          // sold / no longer listed page
     var pass = previewPass();
     // Before public launch the availability check runs only for pass holders, so ordinary visitors cause no function call.
-    if (!pass && slot.getAttribute('data-tt-public') !== '1') return;
+    if (!pass && slot.getAttribute('data-tt-public') !== '1' && !PREVIEW_HOST) return;
     // Availability check: no provider call, no ledger use. Disabled or error → widget never appears.
-    fetch(ENDPOINT, { method: 'GET', credentials: 'omit', headers: authHeaders(pass) }).then(function (r) { return r.ok ? r.json() : null; })
+    fetch(ENDPOINT, { method: 'GET', credentials: CREDENTIALS, headers: authHeaders(pass) }).then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) { if (j && j.enabled === true) mount(slot, stock, pass); })
       .catch(function () { /* stay hidden */ });
   }

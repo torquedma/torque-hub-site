@@ -266,9 +266,9 @@ test('B6-S1 retention and privacy: store:true is the only storage mode; no visit
   assert.ok(turnsMod.MAX_HISTORY_ENTRIES >= 100);
 });
 
-test('B6-U1 approved interface unchanged: served widget file is byte-identical to the accepted B5 widget', () => {
+test('B6-U1 approved interface pinned: served widget file is byte-identical to the accepted widget (B6.1-L login amendment)', () => {
   const sha = crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '../../../js/torque-talk-widget.js'))).digest('hex');
-  assert.equal(sha, '832e791880fcc7349141f4151c7f04db77f01cd8c0e5c8ab48a4efa7199d7157');
+  assert.equal(sha, 'dec12491b07c165a2cbde96ad9e7304ea953f334b5c7b36105542465428e5154');
 });
 
 // ---------- Chief 1 focused verification (B6 adjudication §3) ----------
