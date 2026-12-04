@@ -6,6 +6,7 @@
 import { buildDisplayTitle, buildHeadingTitle, buildSeoTitle, subcategoryLabel } from './lib/title-helpers.js';
 import { buildKeyDetailsCardHtml, addCategoryFact } from './lib/desc-render.js';
 import { showMileage, showHours } from './lib/usage-display.esm.js';
+import { dniDealerFor, readDniConfig, dniInjection } from './lib/dni-config.js';
 
 const SUPABASE_URL = 'https://bxsikkmqasydosmblzov.supabase.co';
 const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ4c2lra21xYXN5ZG9zbWJsem92Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ4OTc1OTksImV4cCI6MjA5MDQ3MzU5OX0.JMEI7cx2tddmbvfqm_qxiIWp7f5Phuk5l0Y487DUSZg';
@@ -531,9 +532,19 @@ export default async function handler(request, context) {
     console.log(`[vehicle edge] injecting __VDP_UNIT__ photos count:${photos.length} first url:${photos[0]?.url ?? 'none'}`);
     const dataScript = `<script>window.__VDP_UNIT__=${safeJson(unitForClient)};window.__VDP_DEALER_KEY__=${safeJson(dealerKey)};</script>`;
 
+    // ATC DNI P2: runtime per-dealer flag, read fresh for every eligible live ATC request (lib/dni-config.js). OFF,
+    // missing, invalid or unavailable configuration injects nothing, so the page is byte-identical to the static page.
+    let dniTags = '';
+    const dniDealer = dniDealerFor(unit);
+    if (dniDealer) {
+      const dni = await readDniConfig(dniDealer, { supabaseUrl: SUPABASE_URL, headers: SB_HEADERS });
+      console.log(`[vehicle edge] dni ${dniDealer}: ${dni.on ? 'on' : 'off (' + dni.reason + ')'}`);
+      if (dni.on) dniTags = '\n' + dniInjection({ dealerKey: dniDealer, stock: unit.stock, campaignKey: dni.key, supabaseUrl: SUPABASE_URL, anonKey: SUPABASE_ANON }, safeJson);
+    }
+
     let html = baseHtml;
     html = injectMeta(html, { pageTitle, pageDesc, pageUrl, firstPhoto, schema, robots });
-    html = html.replace('</head>', dataScript + '\n</head>');
+    html = html.replace('</head>', dataScript + dniTags + '\n</head>');
     html = injectBody(html, { unit, dealerKey, title, heading, price: hlPrice, seoLine, loc, cityState, descHtml, firstPhoto });
 
     if (historical) {
