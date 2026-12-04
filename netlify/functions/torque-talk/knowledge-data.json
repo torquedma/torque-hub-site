@@ -1,0 +1,351 @@
+{
+ "generated_from": [
+  {
+   "file": "PUB-BUSINESS-IQ-01-WHAT-TORQUE-HUB-IS.md",
+   "sha256": "f49219c95c5cd42307fac7eda68e27bb6266cf51fc62c1385fffa67a54e56de3"
+  },
+  {
+   "file": "PUB-BUYER-IQ-01-HOW-WE-DESCRIBE-A-UNIT.md",
+   "sha256": "3524bbe3438b0d8e66df836ff22d800a093dd39562fbd55acfa851831847e2f3"
+  },
+  {
+   "file": "PUB-DEALER-IQ-02-SELLER-PROFILES.md",
+   "sha256": "e4307f7352e60a8e6d9039c4eb44556209b77ed55788e718342b5b5f68123850"
+  },
+  {
+   "file": "PUB-EDITORIAL-IQ-01-LISTING-VOICE.md",
+   "sha256": "45267ef26841754d41ecb4b1f7efe34e833f4b6098f5e04c7e115fa4afa92997"
+  },
+  {
+   "file": "PUB-FINANCE-IQ-01-CONNECTOR-EDUCATION-HOLD.md",
+   "sha256": "36225203f74889dd19677094c65b237a6eca19047480a8057e2b81032e1846a2"
+  },
+  {
+   "file": "PUB-INDUSTRY-IQ-01-CATEGORY-BUYING-GUIDES.md",
+   "sha256": "52df608db69234ebf95d61fa0d0636bd2dc442001c1aaae5d1421a62341a8e00"
+  }
+ ],
+ "guide_intro": "This is general category knowledge: what usually decides whether a machine fits the work, and what an experienced buyer checks. It is never a fact about a specific unit. A unit's own listing, Key Details and Walkaround govern that unit. It covers only the subcategories listed below; it is not extended to other types (for example yard spotters or cranes), and it gives no capability figures for any type.",
+ "spine": "Four questions recur almost everywhere:\n1. Exactly what is it, and how old (make, model, year)?\n2. How much has it been used, and can that number be trusted (hours, miles or bale count, and is the meter working)?\n3. Is it sized and configured for the job (the capability spec that matters for this type, plus key options)?\n4. What condition are the expensive wear components in?\n\nDeal basics close nearly every purchase: location and freight, and the paperwork that transfers. Titled road vehicles and trailers carry a title. Much off-road equipment sells on a bill of sale (and an MSO where the seller has one), and many trailers, attachments and implements carry no VIN at all.\n\nThe capability spec is universal in role but different in value by type: rated operating capacity (loaders), dig depth (excavators), bucket size (wheel loaders), capacity and lift height (forklifts), dump-body yards (dump trucks), hoist capacity (roll-off), crane capacity and reach (service trucks), box length (box trucks), GVWR and payload (trailers), engine and PTO horsepower (tractors), cutting width (rotary cutters), bale size (balers). \"Hours\" is not one field: trucks may carry engine, aerial or reefer hours; trailers have none except a reefer unit's; a rotary cutter has none; a baler's usage measure is its bale count.\n\nCondition calls — overall condition, undercarriage or tire percentage, meter accuracy, frame and deck rust, hydraulic cylinder leaks, baler belts and knotters, reefer cooling, bucket-truck dielectric status, engine overhaul history, guidance \"activated vs ready\" — are judgments. They are inspected, demonstrated or documented; they are never assumed.",
+ "guides": [
+  {
+   "title": "Compact Track Loader (CTL)",
+   "group": "Construction",
+   "text": "**What decides fit:** Hours; Rated Operating Capacity (ROC); Aux hydraulics: std vs HIGH-FLOW; Cab: open ROPS / enclosed / A/C+heat.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Track condition %; Undercarriage / final-drive condition; Hour-meter functioning; Condition rating.\n\n**Questions a serious buyer asks:**\n\n1. Make/model/year and true hours — and does the hour meter work?\n2. Rated Operating Capacity — is it sized for my loads?\n3. Standard flow or high-flow hydraulics — can it run my attachments?\n4. Track / undercarriage condition % and final-drive health — near-term replacement exposure?\n5. Cab enclosed with working A/C & heat, and what control type?\n6. Which attachments are included?"
+  },
+  {
+   "title": "Skid Steer (wheeled)",
+   "group": "Construction",
+   "text": "**What decides fit:** Rated Operating Capacity (ROC); Aux hydraulics std vs high-flow; Cab: open / enclosed / A/C+heat.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Hours; Tire condition / type; Chain case / drivetrain condition.\n\n**Questions a serious buyer asks:**\n\n1. Make/model/year and verified hours?\n2. Rated Operating Capacity for my application?\n3. Standard vs high-flow aux hydraulics?\n4. Tire condition/type and chain-case/drivetrain health?\n5. Enclosed cab with A/C, control type, 2-speed?\n6. Attachments included?"
+  },
+  {
+   "title": "Mini Excavator (compact, typically <10 t)",
+   "group": "Construction",
+   "text": "**What decides fit:** Operating weight / size class; Max dig depth; Reach (max); Thumb (hyd / mech / none); Auxiliary hydraulics; Quick coupler (hyd / manual); Rubber tracks vs steel; Cab vs open (ROPS) / A/C; Zero / reduced tail swing.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Hours; Track condition %; Hour-meter functioning.\n\n**Questions a serious buyer asks:**\n\n1. Make/model/year and verified hours?\n2. Operating weight/class and max dig depth — fits my job and access?\n3. Thumb (hydraulic?) and auxiliary hydraulics present?\n4. Rubber-track condition / undercarriage wear?\n5. Quick coupler and which buckets/blade are included?\n6. Cab vs open station; zero/reduced tail swing?"
+  },
+  {
+   "title": "Excavator (full-size / crawler)",
+   "group": "Construction",
+   "text": "**What decides fit:** Operating weight / size class; Engine make / net power; Max dig depth; Max reach; Bucket capacity / bucket included; Thumb (hyd / mech / none); Aux / hammer hydraulic lines; Quick coupler; Boom/stick config (std / long reach / mass).\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Hours; Undercarriage condition %; Hour-meter functioning.\n\n**Questions a serious buyer asks:**\n\n1. Make/model/year, emissions tier, and verified hours?\n2. Size class / operating weight, dig depth and reach?\n3. Undercarriage condition % — replacement exposure?\n4. Thumb, auxiliary/hammer hydraulics, quick coupler present?\n5. Boom/stick config (standard vs long reach) and which bucket(s)?\n6. Does the hour meter work?"
+  },
+  {
+   "title": "Wheel Loader",
+   "group": "Construction",
+   "text": "**What decides fit:** Engine make / HP; Bucket capacity (cu yd); Operating weight / size class; Quick coupler (hyd quick attach); Ride control; Aux hydraulics / 3rd spool; Bucket type (GP / MP / forks).\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Hours; Tire size / condition %; Hour-meter functioning.\n\n**Questions a serious buyer asks:**\n\n1. Make/model/year and verified hours?\n2. Bucket capacity / size class for my material and cycle?\n3. Hydraulic quick coupler, ride control, 3rd-spool aux present?\n4. Tire size and condition %?\n5. Which bucket/attachments are included (GP, MP, forks)?\n6. Transmission type and any drivetrain issues?"
+  },
+  {
+   "title": "Backhoe (loader backhoe)",
+   "group": "Construction",
+   "text": "**What decides fit:** 2WD vs 4WD (4x4); Transmission (power-shuttle vs PowerShift); Extendahoe / extendable dipperstick; Cab: open / enclosed / A/C+heat; Pilot vs mechanical hoe controls; Aux hydraulics (hammer circuit).\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Hours; Tires / condition %; Hour-meter functioning.\n\n**Questions a serious buyer asks:**\n\n1. Make/model/year and verified hours?\n2. 2WD or 4x4?\n3. Extendahoe (extendable dipperstick) — yes/no?\n4. Transmission type (power-shuttle vs PowerShift)?\n5. Enclosed cab with A/C, pilot vs mechanical controls?\n6. Which loader and backhoe buckets are included; aux/hammer hydraulics?\n7. Tire and stabilizer condition?"
+  },
+  {
+   "title": "Forklift — Warehouse / Industrial (Class 1/4/5)",
+   "group": "Construction",
+   "text": "**What decides fit:** Load capacity (lb @ load center); Load center (in); Mast type / stages (2/3-stage / quad); Max lift height; Free lift / full free lift; Lowered / collapsed mast height; Fuel type (LP / diesel / gas / electric); Tire type (cushion / pneumatic / solid); Side shift; Other attachments (positioner, clamp, rotator).\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Hours; Battery age/condition (electric); Hour-meter functioning.\n\n**Questions a serious buyer asks:**\n\n1. Make/model/year and hours?\n2. Rated capacity at load center — enough for my loads?\n3. Mast stages and max lift height (clears racking?); lowered height (clears doors?); adequate free lift?\n4. Fuel type (electric/LP/diesel) — right for indoor/outdoor use?\n5. Tire type (cushion vs pneumatic) for my floor/yard?\n6. Side shift and any other attachments (with updated capacity plate)?\n7. For electric: battery age/condition; is the hour meter working?"
+  },
+  {
+   "title": "Forklift — Rough-Terrain / Telehandler (Class 7)",
+   "group": "Construction",
+   "text": "**What decides fit:** Max lift capacity (lb); Max lift height (ft); Max forward reach; 4WD / drive; Steering modes (2WS/4WS/crab); Tires (foam-filled vs pneumatic) / condition; Attachments (forks, bucket, jib/winch, truss boom).\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Hours; Hour-meter functioning.\n\n**Questions a serious buyer asks:**\n\n1. Make/model/year and hours?\n2. Max lift capacity and max lift height — sized to the job?\n3. Forward reach (true telehandler vs straight-mast RT)?\n4. 4WD confirmed; steering modes (4WS/crab)?\n5. Tires foam-filled vs pneumatic, and condition?\n6. Which carriage attachments are included (forks, bucket, jib/winch)?\n7. Is the hour meter working?"
+  },
+  {
+   "title": "Dump Truck",
+   "group": "Trucks",
+   "text": "**What decides fit:** Engine make / model; Engine HP; Transmission (type/speeds/make); Rear axle ratio; Suspension (spring/air/walking-beam); Front axle rating; Rear axle rating; GVWR / GVW; Axle config / # axles (tandem/tri/quad); Dump body length; Dump body material (steel/aluminum); Dump body type / capacity (cu yd); Brakes (air, ABS, engine/Jake); Emissions / DPF / DEF status.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Condition / DOT inspection.\n\n**Questions a serious buyer asks:**\n\n1. Powertrain — auto (Allison) or manual (Eaton Fuller) — and rear axle ratio?\n2. Axle configuration, axle ratings, GVWR, suspension — i.e. legal payload?\n3. Dump body — material, length, cubic-yard capacity?\n4. Miles shown, and what condition is the frame in?\n5. Emissions era and DPF/DEF/EGR status (including tamper history)?\n6. Title and any liens cleared?"
+  },
+  {
+   "title": "Roll-Off Truck",
+   "group": "Trucks",
+   "text": "**What decides fit:** Engine make/HP & Transmission; Axle config / # axles (single/tandem/tri); GVWR / axle ratings; Hoist type: cable vs hook(lift); Hoist capacity (lb); Hoist make / model number; Rail length / container length range; Rail width / standard (Galbreath vs AMREP); Suspension / wheelbase / brakes (air, ABS); Emissions / DPF / DEF era.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Hydraulic cylinder / pump / wet-kit condition; Cable condition (flat spots); Rail / frame condition (twist); DOT inspection.\n\n**Questions a serious buyer asks:**\n\n1. Cable hoist or hooklift?\n2. Hoist capacity/model — and the payload tradeoff (60k vs 75k)?\n3. Container lengths / rail standard it runs (match my cans/region)?\n4. Chassis powertrain and axle/GVWR setup (overweight-fine exposure)?\n5. Condition of wear-critical parts — cables, hydraulic cylinders, rails/frame?\n6. Miles shown, and how do the wear-critical parts look?\n7. Are containers included?"
+  },
+  {
+   "title": "Service / Mechanic Truck",
+   "group": "Trucks",
+   "text": "**What decides fit:** Mileage; Engine make/model/HP; Transmission (type/speeds); GVWR; 4x4 vs 4x2; Crane make; Crane capacity (lb / ft-lb); Crane reach; Air compressor (built-in); Outriggers; DPF/DEF emissions.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Whether the unit's GVWR puts it on the CDL side of the line for the buyer's use.\n\n**Questions a serious buyer asks:**\n\n1. Crane make, capacity, reach — does the model number match a published load chart?\n2. Built-in compressor and welder, and of what type/output (VMAC underhood vs reciprocating; CFM; Miller)?\n3. Chassis condition — make/model/year, engine, transmission, mileage — independent of the upfit?\n4. GVWR and 4x4 vs 4x2 — non-CDL, and can it reach the jobsites?\n5. Outriggers, PTO, hydraulics functional and rated for the crane fitted?\n6. Service body make/material and compartment/lube layout — carries what's needed?\n7. Emissions (DPF/DEF) health and aftertreatment history?"
+  },
+  {
+   "title": "Box Truck (straight / cube / van body)",
+   "group": "Trucks",
+   "text": "**What decides fit:** Mileage; Engine make/model/HP; Transmission (auto/Allison); GVWR; Brakes (air vs hydraulic, ABS); Box / body length (ft); Interior height; Interior width; Rear door clearance/height; Box material; Roll-up vs swing door; Liftgate (make/capacity); Reefer hours; Fuel type (diesel/gas); DPF/DEF emissions.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Whether the unit's GVWR puts it on the CDL side of the line for the buyer's use.\n\n**Questions a serious buyer asks:**\n\n1. Box length, interior height, rear-door clearance — fits the intended freight/dock?\n2. What is the GVWR, and what does it mean for licensing in the buyer's use?\n3. Liftgate — make/capacity — and payload remaining after upfit?\n4. For reefers: refrigeration unit make/model and hour count?\n5. Chassis condition and drivetrain — engine, transmission (Allison a plus), mileage, brake type?\n6. Box material and door type (aluminum/FRP; roll-up vs swing)?\n7. Emissions (DPF/DEF) condition and aftertreatment history?"
+  },
+  {
+   "title": "Day Cab Tractor",
+   "group": "Trucks",
+   "text": "**What decides fit:** Engine make / model; Engine hours; Transmission (type/make/speeds); Rear axle ratio; Tire size & condition %; Emissions: DPF/DEF/EGR.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Inframe / overhaul history; Condition / DOT-ready.\n\n**Questions a serious buyer asks:**\n\n1. Verified mileage — is the odometer original/active?\n2. Engine make/model and condition — any inframe/overhaul?\n3. Transmission — automated/auto vs manual, make and speeds?\n4. Rear axle ratio and intended duty — match haul and fuel-economy goals?\n5. Fifth wheel (sliding/fixed), brake type, tires/tread, wheel type — work-readiness?\n6. Emissions hardware (DPF/DEF/EGR) — delete-free, regenerating normally?\n7. Title paperwork and DOT/safety readiness?"
+  },
+  {
+   "title": "Sleeper Tractor (over-the-road)",
+   "group": "Trucks",
+   "text": "**What decides fit:** Sleeper size (length, inches); Sleeper roof type (raised/mid/flat); Bunk configuration (single/double); APU (Thermo King / Carrier); Engine hours / idle hours; Rear axle ratio (fuel-econ tuned); Fuel tank capacity / dual tanks; Transmission (automated vs manual); Emissions: DPF/DEF/EGR + regen.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Inframe / overhaul history; Condition grade / inoperable flag.\n\n**Questions a serious buyer asks:**\n\n1. Sleeper size and roof type, bunk config — fit for solo/team and resale?\n2. Verified mileage AND engine/idle hours — idle hours matter as much as miles?\n3. Engine model and any known overhaul/inframe?\n4. APU present and functional, plus inverter/shore power/fridge?\n5. Rear axle ratio + dual fuel-tank capacity — fuel-economy spec and OTR range?\n6. Transmission (automated vs manual) and any collision-mitigation/ADAS?\n7. Aftertreatment/emissions health (highest-stakes on high-mile sleepers)?\n8. Title paperwork and any title brand, and whether an inspection report or warranty comes with it?"
+  },
+  {
+   "title": "Bucket Truck (aerial / boom / insulated)",
+   "group": "Trucks",
+   "text": "**What decides fit:** Chassis mileage; Aerial device hours / PTO hours; Engine make/model/HP; GVWR / GAWR (front & rear); Working height (ft); Platform / bucket height (ft); Side reach / horizontal reach (ft); Boom type (tele/artic; over-center?); Insulated vs non-insulated (+ kV); Material handling (jib / winch capacity).\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Whether the unit's GVWR puts it on the CDL side of the line for the buyer's use.\n\n**Questions a serious buyer asks:**\n\n1. Aerial device make/model — therefore working height, side reach, platform capacity? (This, not the chassis, is what the truck does.)\n2. Insulated, and is there a current dielectric / ANSI A92.2 certification document? (Pass/fail for utility buyers; rarely listed.)\n3. Aerial/PTO hours vs chassis mileage? (Omitted hours are a red flag.)\n4. Chassis make/model/year, mileage, engine, GVWR — does the GVWR trigger a CDL?\n5. Boom type (over-center vs non; articulating vs telescopic) — forestry vs distribution-line fit?\n6. Material handling (jib/winch) and single- vs two-man bucket?\n7. Title paperwork, condition and the last DOT/annual inspection?"
+  },
+  {
+   "title": "Cab & Chassis (sold without a body)",
+   "group": "Trucks",
+   "text": "*Added 2026-12-03 (Chief Sam 1 R-5 acceptance). Sources: 49 CFR 568.4, 567.5, 567.7; chassis-maker body builder guidance; industry dimension definitions. No universal cab-to-axle-to-body-length formula applies; body fit is confirmed with the body maker for the specific chassis.*\n\n**What decides fit:** The unit's actual cab-to-axle (CA; cab-to-tandem, CT, on tandems), wheelbase, and axle-to-frame (AF) length behind the rear axle against the body to be mounted; the total loaded vehicle weight (chassis, body, equipment and payload) within the GVWR, and each axle's share of the load within its own rating; frame compatibility with the planned body, judged by the chassis maker's own frame data (frame strength and resisting bending moment are manufacturer-specific engineering values, not comparable across brands); PTO provision for hydraulic bodies; cab type; single or tandem rear; engine, transmission and emissions for the intended duty; whether the incomplete-vehicle paperwork is available.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Frame rails (rust, cracks, unapproved drilling, welding or extensions); old body-mount holes; axles and suspension; tires; brakes; drivetrain; emissions system on DEF-era trucks; odometer reading.\n\n**Questions a serious buyer asks:**\n\n1. What are its cab-to-axle (or cab-to-tandem), wheelbase and axle-to-frame measurements?\n2. Has the body maker confirmed my body fits this chassis?\n3. With the body, equipment and my payload, will the total weight stay within the GVWR and each axle within its rating?\n4. Does the chassis maker's frame data support the body I plan (crane, dump, wrecker), and has the frame ever been modified?\n5. Does it have a PTO provision for a hydraulic body?\n6. Is it an incomplete vehicle with its paperwork, or a previously completed truck that had its body removed?\n7. What condition are the frame, drivetrain and emissions system in?\n\nCertification note: completing an incomplete vehicle follows the incomplete-vehicle document supplied with it (ratings, and how the finished truck meets federal standards), and the body installer certifies the completed vehicle (49 CFR 568.4, 567.5). A previously certified truck that is repurposed or has its body changed is a different case: where the work counts as an alteration under 49 CFR 567.7, the alterer adds an alteration label and the original certification label stays on — not every body change does."
+  },
+  {
+   "title": "Flatbed Truck",
+   "group": "Trucks",
+   "text": "*Added 2026-12-03 (Chief Sam 1 R-5 final acceptance). Sources: 49 CFR part 393 subpart I (cargo securement); 49 CFR 567.4 (certification label). No carrying capacity is inferred from deck length or body configuration; sizes and payload come from the unit.*\n\n**What decides fit:** What the buyer hauls and how it is loaded (forklift, ramps, liftgate, crane); the unit's actual deck length, width, height and material; bed type (flat, dovetail, hitch in the bed); available payload — GVWR minus the truck's actual operating weight (as built, with occupants, tools, fuel and any equipment carried), with each axle within its own rating; headache rack or headboard; toolboxes and how much deck they use; securement hardware (stake pockets, rub rail, winch track and winches, D-rings); options such as liftgate, removable sides or hoist; hitch and trailer wiring.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Deck surface and crossmembers; headache rack and its mounts; stake pockets and rub rail; bed-to-frame mounting; frame under the bed; liftgate or hoist operation; lights and wiring; the usual chassis, drivetrain and tire checks.\n\n**Questions a serious buyer asks:**\n\n1. What do this truck's deck length and width measure, and what is the deck made of?\n2. What does the truck weigh ready to work — with crew, tools and equipment — and what payload does that leave within its GVWR and each axle's rating?\n3. Will my loads go on the way I load them — forklift, ramps, liftgate, crane?\n4. What securement hardware does the deck have, and is it in good shape?\n5. Is there a headache rack, toolboxes, a liftgate, removable sides or a hitch in the bed?\n6. How is the bed mounted to the frame, and is the frame under it sound?\n7. What condition are the deck, chassis and drivetrain in?\n\nSecurement note: how cargo must be secured depends on the operating regulations that apply to the truck's use (for commercial motor vehicles, the federal cargo-securement rules in 49 CFR part 393, subpart I) and on any cargo-specific rules for what is carried. Under those rules the tiedowns' aggregate working load limit is calculated the way the regulation prescribes — it is not simply the sum of every strap's rating — and the minimum number of tiedowns depends on each article's length and weight.\n\nBody note: if the bed has been replaced or the truck repurposed, ask what was done and by whom; whether a change counts as an alteration with its own certification label depends on the work, so not every bed replacement does."
+  },
+  {
+   "title": "Truck Body (sold without a chassis)",
+   "group": "Trucks",
+   "text": "*Added 2026-12-03 (Chief Sam 1 R-5 acceptance). Sources: 49 CFR 567.5 and 567.7; Morgan, Hino and Holman body/chassis guidance. Dedicated knowledge coverage only; Torque Hub's classification is unchanged.*\n\n**What decides fit:** Body type and actual dimensions (outside and inside length, inside height, door opening); whether the body is approved by its maker for mounting on the intended chassis (cab-to-axle, wheelbase, frame); the loaded weight distribution — body weight plus payload within the chassis axle and gross ratings; door type; floor type and rating; liftgate type and capacity; what mounting parts are included.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Floor; roof; walls and liner; rear frame and corner posts; door operation; subframe and longsills; liftgate operation; lights and wiring.\n\n**Questions a serious buyer asks:**\n\n1. What are this body's outside and inside dimensions and its rear door opening?\n2. Which chassis is it approved to mount on — what cab-to-axle and wheelbase — and will the loaded weight distribute properly on my truck?\n3. Roll-up or swing doors, and is there a side door?\n4. What floor does it have, and is it rated for a forklift or pallet jack?\n5. Is there a liftgate — what type and capacity, and does it work?\n6. What comes with it for mounting — subframe, hardware, lights, wiring?\n7. What condition are the floor, roof and doors in?\n\nCertification note: mounting a body on an incomplete chassis completes a multi-stage vehicle, and the final-stage manufacturer certifies it (49 CFR 567.5). Replacing or altering the body on an already-completed, certified vehicle is a different case: where the work counts as an alteration under 49 CFR 567.7, the alterer adds an alteration label and the original certification label stays on — not every body replacement does. Buyers should plan either case with their upfitter."
+  },
+  {
+   "title": "Dump Trailer (bumper-pull / gooseneck)",
+   "group": "Trailers",
+   "text": "**What decides fit:** GVWR; Box / bed size (LxW); Sidewall height; Number of axles; Axle rating; Hoist / cylinder type; Hitch type; Ramps.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Condition.\n\n**Questions a serious buyer asks:**\n\n1. GVWR and box size (LxW x sidewall height) — how much weight and volume will it legally and physically carry?\n2. Single/tandem/tri-axle and axle rating?\n3. Hoist type (single-ram, scissor, telescopic) and is the hydraulic system working (power up/down)?\n4. Bumper-pull or gooseneck — match my tow vehicle?\n5. Box/floor and frame condition (rust, dents, cracks, cylinder leaks)?\n6. Includes ramps, tarp, spare, working battery/pump?"
+  },
+  {
+   "title": "Flatbed Trailer (semi / deck, 48'–53')",
+   "group": "Trailers",
+   "text": "**What decides fit:** Length; Deck material; Floor type; Axle config; Suspension; Tare / empty weight; Sliding axle / lift axle.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Condition.\n\n**Questions a serious buyer asks:**\n\n1. 48' or 53'?\n2. All-aluminum, steel, or combo — and empty weight (how much legal payload)?\n3. Spread axle or closed/sliding tandem?\n4. Air ride or spring suspension?\n5. Floor and deck condition (corrosion, cracked crossmembers)?\n6. Tire age/condition, brakes, suspension wear?\n7. Securement features (winch tracks, stake pockets, toolboxes), coil package if needed?"
+  },
+  {
+   "title": "Gooseneck Trailer (flatbed / deckover GN, 20'–40')",
+   "group": "Trailers",
+   "text": "**What decides fit:** GVWR; Length; Axle count & rating; Suspension; Coupler type / size; Deck material; Dovetail / ramps; Frame.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Condition.\n\n**Questions a serious buyer asks:**\n\n1. GVWR / axle rating — tandem 7k or tandem-dual 12k?\n2. Length (deck + dovetail) and width?\n3. Coupler type (2-5/16\" ball vs round) — match my truck's hitch?\n4. Loading: flip ramps, full-width, hydraulic dovetail, or beavertail?\n5. Deck material and frame (treated wood, I-beam vs channel)?\n6. Suspension and condition (deck rot, neck cracks, ramp hinges, tires)?"
+  },
+  {
+   "title": "Equipment Trailer (lowboy / tag deckover / RGN)",
+   "group": "Trailers",
+   "text": "**What decides fit:** Capacity (tonnage / GVWR); Deck / well length; Deck height / loaded height; Axle count & rating; Suspension; Loading method / ramps; Tilt vs ramp vs detach; Deck material; Empty weight; Outriggers / well load rating; Hydraulics (power-tilt, detach pump); GN / jeep / booster config.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Condition.\n\n**Questions a serious buyer asks:**\n\n1. Capacity (tonnage/GVWR) — will it carry my machine?\n2. Deck/well length and loaded deck height — will the machine fit under bridges?\n3. Neck/hitch type: tag, gooseneck, fixed lowboy, or removable gooseneck (RGN/detach)?\n4. How does it load — ramps, tilt, beavertail, or drive-on detach?\n5. Axle count/rating, suspension (spring vs air), empty weight (legal payload)?\n6. Deck material and condition (apitong/steel, frame cracks, hydraulic detach/tilt working)?"
+  },
+  {
+   "title": "Enclosed (Cargo) Trailer",
+   "group": "Trailers",
+   "text": "**What decides fit:** Size (W x L); Interior height; Axle count; GVWR; Frame / skin construction; Rear door type.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Condition.\n\n**Questions a serious buyer asks:**\n\n1. Size (W x L) and interior height — will my cargo/equipment fit and can I stand?\n2. GVWR and single vs tandem axle?\n3. All-aluminum vs steel-frame/aluminum-skin construction (weight, rust, durability)?\n4. Rear door: ramp door (drive-in) or barn doors? Side door present?\n5. Empty weight / net payload, axle type (torsion vs spring)?\n6. Condition — any leaks/water damage, floor rot, skin/door wear?"
+  },
+  {
+   "title": "Reefer Trailer (refrigerated semi-trailer)",
+   "group": "Trailers",
+   "text": "**What decides fit:** Length; Width / interior width; Overall / interior height; Reefer unit make; Reefer unit model; Reefer unit HOURS; Temperature range / multi-temp; Axle config; Suspension; Floor type; Wall / lining (FRP, scuff, insulation); Rear door type; Liftgate.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Condition (reefer-specific).\n\n**Questions a serious buyer asks:**\n\n1. Reefer unit (make, model) and how many hours?\n2. Does it hold temperature / single vs multi-temp, and is cooling performance verified?\n3. Reefer emissions/CARB compliance (especially for CA operation)?\n4. Trailer length and interior dimensions (pallet capacity / cube)?\n5. Air ride suspension, sliding tandem, tire condition?\n6. Floor (aluminum duct), wall/insulation integrity, door seals — any damage affecting airflow/cooling cost?\n7. Liftgate present?"
+  },
+  {
+   "title": "Car Hauler Trailer (open deck)",
+   "group": "Trailers",
+   "text": "*Added 2026-12-03 (Chief Sam 1 R-5 acceptance). Sources: 49 CFR 567.4; N.C. Gen. Stat. § 20-124(f); manufacturer product literature (general configuration only — no maker's dimensions or capacities apply to a listed unit).*\n\n**What decides fit:** The unit's actual deck length and width and the room between the fenders; its GVWR and empty weight (payload is the difference); straight deck vs dovetail and the ramps supplied (loading angle for low vehicles); which axles are braked and the breakaway system; coupler size and tongue weight against the tow vehicle's hitch and towing ratings; tie-down points (stake pockets, D-rings, winch plate).\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Deck boards; frame and crossmembers; ramps and holders; tires; wheel bearings and springs; brakes and breakaway battery; lights and plug; certification label readable.\n\n**Questions a serious buyer asks:**\n\n1. What do this trailer's deck length and width measure, and will my vehicle fit between the fenders?\n2. What GVWR and axle ratings are on its certification label, and what does it weigh empty?\n3. Straight deck or dovetail, and what ramps come with it?\n4. Which axles have brakes, and does the breakaway system work?\n5. What coupler size, and is the tongue weight within my truck's hitch and towing ratings?\n6. What tie-down points does it have?\n7. What shape are the deck, tires and frame?\n\nRegulatory note: the federal certification label (on the front half of the trailer's left side) shows the GVWR and axle ratings (49 CFR 567.4). Brake requirements are set by each state: in North Carolina, a trailer with a gross weight of two tons or more must have brakes the driver controls (N.C. Gen. Stat. § 20-124(f)); buyers registering or towing elsewhere follow that jurisdiction's rule."
+  },
+  {
+   "title": "Utility Trailer (open, single or tandem axle)",
+   "group": "Trailers",
+   "text": "*Added 2026-12-03 (Chief Sam 1 R-5 acceptance). Sources: 49 CFR 567.4; N.C. Gen. Stat. § 20-124(f); manufacturer product literature (general configuration only — no maker's dimensions or capacities apply to a listed unit).*\n\n**What decides fit:** The unit's actual deck length and width; GVWR and empty weight (payload is the difference), with payload and towing suitability always subject to the axle, tire, hitch and tow-vehicle ratings; single or tandem axle; whether it has brakes and whether the buyer's load and jurisdiction require them; where electric brakes are fitted, a compatible brake controller in the tow vehicle and a working breakaway system; gate or ramp type for how the load goes on; side height; tie-down points; coupler size; light plug type.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Deck boards; frame, tongue and crossmembers; gate hinges and spring assist; tires; wheel bearings and springs; brakes and breakaway (where fitted); lights and wiring; certification label or VIN plate.\n\n**Questions a serious buyer asks:**\n\n1. What do this trailer's deck length and width measure?\n2. What GVWR and axle ratings are on its label, what does it weigh empty, and are the tires and hitch rated for the load?\n3. Does it have brakes, and will my load and my state require them?\n4. If it has electric brakes, does my truck have a compatible brake controller, and does the breakaway system work?\n5. What gate or ramps does it have, and will my equipment load over them?\n6. How tall are the sides, and where are the tie-down points?\n7. What coupler size and light plug does it use, and is the trailer within my truck's towing ratings?\n8. What shape are the deck, frame, tires and gate?\n\nRegulatory note: brake requirements are set by each state; in North Carolina a trailer with a gross weight of two tons or more must have brakes the driver controls (N.C. Gen. Stat. § 20-124(f)); buyers registering or towing elsewhere follow that jurisdiction's rule."
+  },
+  {
+   "title": "Agricultural Tractor (compact/utility + row-crop/high-HP)",
+   "group": "Farm",
+   "text": "**What decides fit:** Engine hours; Engine HP; PTO HP; Drive (2WD/MFWD/4WD); Transmission type; Three-point hitch category; PTO type (540/1000, speeds); Hydraulic remotes (# SCVs); Cab vs open station / AC; Tires — size, condition %, duals; Guidance / autosteer / precision.\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Condition; Hours-meter functioning.\n\n**Questions a serious buyer asks:**\n\n1. What exactly is it, and how old? Make, model, trim and year (and the serial where build, emissions tier or a recall depends on it).\n2. How many hours, and is the meter honest?\n3. Powertrain — engine HP / PTO HP, drive (2WD/MFWD/articulated 4WD), transmission type (gear/powershift/IVT-CVT/HST)?\n4. Is a loader included, and which one (make/model, quick-attach)?\n5. Will it run my implements? PTO type/speeds, 3-point category/lift capacity, number of SCVs.\n6. Cab or open station, and what comfort/ride features (cab+AC; front-axle/cab suspension)?\n7. What precision/guidance is on it — activated or just \"ready\"?\n8. Condition of tires/duals and the overall machine."
+  },
+  {
+   "title": "Rotary Cutter (single-spindle 3-point + batwing/flex-wing)",
+   "group": "Farm",
+   "text": "**What decides fit:** Cutting width; Single- vs multi-spindle / flex-wing; Lift / mount type (3-pt vs pull-type); Hydraulic wing lift / fold (batwing); PTO speed (540/1000); PTO HP / min tractor HP rating; Deck thickness / gauge; Driveline protection (slip clutch vs shear bolt); Cutting capacity (max material diameter); Shielding (chain vs belt, single/double); Tailwheel count & tire type (laminated/foam/pneumatic).\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Condition detail / wear (blades, gearbox, deck).\n\n**Questions a serious buyer asks:**\n\n1. What size and class — cutting width, and single-spindle 3-point vs batwing/pull-type?\n2. Will it fit my tractor — PTO speed (540/1000), min/max PTO HP, mount type, and remotes for wing fold?\n3. What can it actually cut — rated material/brush diameter and duty class?\n4. How is the driveline protected — slip clutch vs shear bolt — and gearbox HP/warranty? (Most expensive failure point.)\n5. Shielding and tires — chain vs belt, and tire type/count (laminated/foam/pneumatic)?\n6. Condition of wear items — blades, stump-jumper, gearbox, deck — on used units?\n7. Location and freight on a heavy machine?"
+  },
+  {
+   "title": "Baler (round + square)",
+   "group": "Farm",
+   "text": "**What decides fit:** Bale size — ROUND (4x5, 5x6); Bale size — SQUARE (3x3/3x4/4x4; small ~14x18); Bale count (lifetime); Chamber type (variable vs fixed) — ROUND; Belts vs chains / roller chamber — ROUND; Knotter type / count — SQUARE; Net wrap vs twine vs both; Pickup width / mega-wide / camless; PTO HP requirement / speed (540 vs 1000).\n\n**Condition points buyers weigh (inspect or ask; never assumed):** Condition (belts/knotters/bearings).\n\n**Questions a serious buyer asks:**\n\n1. What's the bale count, and how was it used/stored? (No engine hours — bale count is the odometer.)\n2. What bale size, and does it fit my operation/market? (Round 4x5 vs 5x6; square 3x3/3x4/4x4.)\n3. Can my tractor run it? PTO speed (540/1000) and HP requirement — hard go/no-go gate.\n4. How does it tie/wrap, and is that system intact? (Round: net/twine/both + silage. Square: knotter type/count.)\n5. Condition of expensive wear parts? (Round → belts + bearings. Square → knotters + plunger/needle system.)\n6. What pickup/feed setup? (Wide/mega-wide/camless pickup drives throughput.)\n7. What monitor/sensor package — moisture, scale, bale logging?"
+  }
+ ],
+ "guide_aliases": {
+  "compact track loader": "Compact Track Loader",
+  "ctl": "Compact Track Loader",
+  "track loader": "Compact Track Loader",
+  "skid steer": "Skid Steer",
+  "mini excavator": "Mini Excavator",
+  "excavator": "Excavator",
+  "wheel loader": "Wheel Loader",
+  "backhoe": "Backhoe",
+  "loader backhoe": "Backhoe",
+  "forklift": "Forklift",
+  "telehandler": "Forklift — Rough-Terrain",
+  "warehouse forklift": "Forklift — Warehouse",
+  "dump truck": "Dump Truck",
+  "grain dump truck": "Dump Truck",
+  "roll-off": "Roll-Off Truck",
+  "roll off": "Roll-Off Truck",
+  "roll-off truck": "Roll-Off Truck",
+  "hooklift": "Roll-Off Truck",
+  "service truck": "Service / Mechanic Truck",
+  "mechanic truck": "Service / Mechanic Truck",
+  "box truck": "Box Truck",
+  "refrigerated truck": "Box Truck",
+  "reefer truck": "Box Truck",
+  "cube truck": "Box Truck",
+  "day cab tractor": "Day Cab Tractor",
+  "day cab": "Day Cab Tractor",
+  "semi truck": "Day Cab Tractor",
+  "sleeper tractor": "Sleeper Tractor",
+  "sleeper": "Sleeper Tractor",
+  "bucket truck": "Bucket Truck",
+  "boom truck": "Bucket Truck",
+  "cab & chassis": "Cab & Chassis",
+  "cab and chassis": "Cab & Chassis",
+  "chassis": "Cab & Chassis",
+  "flatbed truck": "Flatbed Truck",
+  "truck body": "Truck Body",
+  "dump trailer": "Dump Trailer",
+  "flatbed trailer": "Flatbed Trailer",
+  "gooseneck trailer": "Gooseneck Trailer",
+  "gooseneck": "Gooseneck Trailer",
+  "equipment trailer": "Equipment Trailer",
+  "lowboy": "Equipment Trailer",
+  "tilt trailer": "Equipment Trailer",
+  "deckover trailer": "Equipment Trailer",
+  "enclosed trailer": "Enclosed (Cargo) Trailer",
+  "cargo trailer": "Enclosed (Cargo) Trailer",
+  "race trailer": "Enclosed (Cargo) Trailer",
+  "reefer trailer": "Reefer Trailer",
+  "refrigerated trailer": "Reefer Trailer",
+  "car hauler trailer": "Car Hauler Trailer",
+  "car hauler": "Car Hauler Trailer",
+  "utility trailer": "Utility Trailer",
+  "landscape trailer": "Utility Trailer",
+  "tractor": "Agricultural Tractor",
+  "farm tractor": "Agricultural Tractor",
+  "agricultural tractor": "Agricultural Tractor",
+  "rotary cutter": "Rotary Cutter",
+  "bush hog": "Rotary Cutter",
+  "batwing": "Rotary Cutter",
+  "baler": "Baler"
+ },
+ "sellers": [
+  {
+   "name": "A F Sales & Service",
+   "prefix": "AFS",
+   "about": "Pre-owned vehicle dealer: cars, motorcycles, pickups, SUVs, commercial vehicles and heavy-duty trucks",
+   "location": "7300 W. Washington St., Indianapolis, IN 46231",
+   "hours": "Mon–Fri 9–5, Sat 10–1, Sun closed"
+  },
+  {
+   "name": "Allied Truck & Trailer Sales",
+   "prefix": "ATT",
+   "about": "Trucks, trailers, lifts and machinery",
+   "location": "Madison, NC (street address not published)",
+   "hours": "Mon–Fri 8–5; weekends by appointment"
+  },
+  {
+   "name": "Auto Connection 210 LLC",
+   "prefix": "ATC",
+   "about": "Used commercial vehicles: vans, pickups and medium-duty trucks",
+   "location": "13596 NC-210 B, Angier, NC 27501",
+   "hours": "not published"
+  },
+  {
+   "name": "Davenport Motors",
+   "prefix": "DAV",
+   "about": "Semi-trucks, dump trucks and heavy equipment, eastern North Carolina",
+   "location": "3711 Mackeys Rd, Plymouth, NC 27962",
+   "hours": "not published"
+  },
+  {
+   "name": "DeBary Truck Sales",
+   "prefix": "DBT",
+   "about": "Work-truck dealer serving fleets; in business more than 30 years by its own account",
+   "location": "3400 West 1st Street, Sanford, FL 32771",
+   "hours": "8:00 AM–6:00 PM (days not published)"
+  },
+  {
+   "name": "Dick Smith Equipment",
+   "prefix": "DSE",
+   "about": "Family-owned dealer of used heavy equipment, farm equipment, trucks and trailers, in Goldsboro since 1968",
+   "location": "3741 US Hwy 70 West, Goldsboro, NC 27530",
+   "hours": "Mon–Fri 8–5 (weekend not published)"
+  },
+  {
+   "name": "Fannon Land & Auction Co.",
+   "prefix": "FAN",
+   "about": "Real estate and auction firm working across Virginia, Tennessee and Kentucky",
+   "location": "42115 East Morgan Avenue, Pennington Gap, VA 24277",
+   "hours": "not published"
+  },
+  {
+   "name": "Fat Daddy's Truck Sales",
+   "prefix": "FDT",
+   "about": "Older, pre-DEF work trucks",
+   "location": "4337 Hwy 13 N, Goldsboro, NC 27534",
+   "hours": "not published"
+  },
+  {
+   "name": "HGR's Truck and Trailer Sales",
+   "prefix": "HGR",
+   "about": "Trailer dealer since 1992: enclosed cargo, race, dump and other trailers, plus parts and service; a United Trailer dealer",
+   "location": "4519 Marracco Dr (301 South), Hope Mills, NC 28348",
+   "hours": "Mon–Fri 8–5, Sat 8–2, Sun closed"
+  },
+  {
+   "name": "Impex Heavy Metal",
+   "prefix": "MPX",
+   "about": "Division of Impex Auto Sales: trucks and heavy construction equipment, retail and wholesale",
+   "location": "3519 S. Holden Rd., Greensboro, NC",
+   "hours": "not published"
+  },
+  {
+   "name": "Joe's Tractor Sales",
+   "prefix": "JOE",
+   "about": "Tractor and equipment dealer: new and used equipment, parts and service",
+   "location": "724 Joe Moore Rd, Thomasville, NC 27360",
+   "hours": "Mon–Fri 8–5, Sat 8–noon, Sun closed"
+  },
+  {
+   "name": "Mid-Atlantic Power & Equipment",
+   "prefix": "MAP",
+   "about": "New and used construction equipment and attachments; equipment and hydraulic repair",
+   "location": "40 George Perry Lee Road, Dunn, NC 28335",
+   "hours": "not published"
+  },
+  {
+   "name": "Suttontown Repair Service",
+   "prefix": "SRS",
+   "about": "Used farm equipment: tractors, implements and attachments",
+   "location": "Faison, NC 28341 (street address not published)",
+   "hours": "not published"
+  },
+  {
+   "name": "The Trailer Source, Inc.",
+   "prefix": "TTS",
+   "about": "New and used semi-trailers (dry vans, reefers, flatbeds, pups) and some trucks",
+   "location": "4060 Patterson Ave, Winston Salem, NC 27105",
+   "hours": "not published"
+  },
+  {
+   "name": "Wilson Trailer Sales & Service",
+   "prefix": "WTS",
+   "about": "Full-service semi-trailer dealership: hoppers, dumps, dry vans, reefers and more",
+   "location": "1605 Thorne Ave S, Wilson, NC 27893",
+   "hours": "not published"
+  }
+ ],
+ "dealer_rules": "- LIVE DATA FIRST: current inventory, counts, availability and contact details come from the live Torque Hub record at answer time. This file is dated background.\n- UNKNOWN STAYS UNKNOWN: where a field says \"not published\", do not guess it.\n- Descriptions are plain paraphrases of how each seller describes itself; no ratings or promotional claims.",
+ "finance": "Accepted content:\n- Torque Hub connects buyers with a financing partner. Torque Hub is not a lender and does not originate financing.\n- A buyer can request financing from a unit's page; the request carries the unit's details to the financing partner.\n- What lenders commonly look at: time in business, credit, down payment, and the unit's age and miles. (General education only.)\n- Never state: lender names, rates, payments, terms, approval odds or promises, or who qualifies.",
+ "business": "- Torque Hub (hub.torquedma.com) is a marketplace of commercial trucks, trailers and equipment from independent sellers, operated by Torque DMA.\n- Each listing has its own page with organized specifications and a professional presentation. Where available, a listing carries a Walkaround: Key Details, a Torque Take and a Buyer Checklist. (Never \"every unit has one.\")\n- Torque Hub works to help buyers find inventory online through search and social distribution.\n- The seller on each listing sells the unit. Buyers contact the seller through the listing.\n- Financing: a buyer can request financing from a unit's page, and Torque Hub connects the buyer with a financing partner. Torque Hub does not originate financing and is not a lender. (One financing pathway.)\n- Transportation: Torque Hub can connect buyers with transport partners on a referral basis. It does not arrange or coordinate shipping.\n\nNever state:\n- warranties (partner-pending, unconfirmed);\n- call tracking, analytics, reporting or dashboards as live (in development);\n- guaranteed traffic, leads or per-unit promotion;\n- that listings are \"complete\";\n- invented statistics.\n\nApproved statements about Vehicle Network history:\n- Vehicle Network has handled thousands of commercial truck and equipment inquiries since 2016.\n- Historical inquiries can help identify buyer interest and equipment demand.\n- Buyer inquiries are not completed sales, and TORQUE TALK never describes them as sales, transactions, or sale prices.\n- Torque Hub can help connect interested buyers with available equipment.\nNothing else from the archive is stated: no contact counts, no identities, no demand pattern unless classified, validated and approved.",
+ "buyer_standard": "Where available, a Torque Hub listing carries a Walkaround: Key Details, a Torque Take and a Buyer Checklist. The Walkaround is Torque Hub's published guidance about the unit. These are the rules it follows, so an assistant can explain and build on it without contradicting it.\n\n1. Facts come first. Listing fields are the facts. The description is published listing text. The Walkaround is guidance about those facts, not new facts. If guidance and facts ever disagree, follow the facts and suggest confirming with the dealer.\n2. Seller statements stay the seller's. \"The seller reports 2,100 hours\" is never turned into \"verified\" or \"documented\".\n3. The Torque Take removes one uncertainty: whether this configuration fits the buyer's work, and why a knowledgeable buyer would choose it.\n4. The Buyer Checklist lists only checks a real buyer would use before money changes hands: fit and compatibility first, then function, then wear on the parts that carry the work, then what is included. There is no fixed number of checks.\n5. Research before asking. If a fact can be found from the listing, the manufacturer or the unit's own records, it is stated, not handed to the buyer as homework.\n6. Maintenance or service records are not asked for or implied unless the listing itself raises them. Hours or miles alone never do.\n7. Identity and paperwork checks appear only when they matter to the deal. Off-road equipment such as tractors and implements usually sells on a bill of sale, not a title; never assume a title exists.\n8. No prices in the guidance. The asking price on the listing is the only price; the Walkaround never repeats or comments on it.\n9. No guessing. Unknown specifications stay unknown and are named as something to confirm with the dealer. A VIN or spec is never guessed.\n10. Plain, direct, respectful. No sales pressure, no reassurance lines, no value pitch, no talking down to the buyer.\n11. Trailers: the guidance names the hitch, the plug and whether a brake controller is needed where the listing establishes them.\n12. Licensing (CDL), trucks and trailers alike, is discussed only from the evidence: when the listing establishes the ratings that decide it (the GVWR, and for a combination the trailer's rating together with the tow vehicle's) and they matter to the deal, the guidance says what those ratings mean for the buyer's use. When they are not established, it names the rating the buyer needs to confirm. It never assumes a CDL is, or is not, required.",
+ "editorial": "1. Positive, factual, commercial. Sell the equipment: what it does, where it fits, what a buyer should know. No unnecessary negative commentary.\n2. Seller figures are attributed simply: \"seller-reported\", or \"Seller states 260 HP\". Never \"(unverified)\" unless the seller or source itself says so.\n3. Road trucks with an odometer: mileage is one of the first things a buyer sees (Year, then Mileage). Hours, when they matter, are a separate line and never replace mileage.\n4. Where two credible mileage readings disagree, the higher one is shown.\n5. Off-road equipment (tractors, implements, most yard equipment) sells on a bill of sale and, where the seller has it, an MSO. Listings never suggest checking a title on these.\n6. Tow trucks: deck capacity, wheel-lift lift capacity and tow capacity are separate figures. If a rating is not established, the line reads \"Wheel Lift: Equipped\".\n7. Specs come from the unit itself (listing, plates, badges, photos). Figures borrowed from similar units are not shown as fact.\n8. A VIN never contains the letter O.\n9. Each unit is listed on its own; package deals are not listed.\n10. Plain words. No hype, no pressure, no reassurance lines."
+}

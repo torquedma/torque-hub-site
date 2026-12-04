@@ -99,11 +99,10 @@ test('B2-C6 plain body keywords unchanged (dump → dump bodies only, lowest pri
 
 test('B2-I1 instructions: 3–5 suitable recommendations with reasons, honesty when few, suitability limited to facts', () => {
   const s = instructionsFor('TST-1001');
-  assert.match(s, /three to five suitable live units/);
-  assert.match(s, /one short reason each tied to their need/);
-  assert.match(s, /never claim a unit fits beyond what its facts show/);
-  assert.match(s, /If only one or two suitable units exist, say so plainly/);
-  assert.match(s, /their use and any body type as the keyword/);
+  assert.match(s, /Usually show three to five, each with stock number, year, make, model, type, price and one reason tied to their need/);
+  assert.match(s, /Say how many more match when there are more, and offer to show them/);
+  assert.match(s, /If nothing fits, say so and suggest how to widen the search/);
+  assert.match(s, /comes only from its listing or a tool result/);
   assert.doesNotMatch(s, /up to 3 matching/);
   const d = TOOLS.find(t => t.name === 'search_inventory').description;
   assert.match(d, /a use is expanded to suitable body types/);

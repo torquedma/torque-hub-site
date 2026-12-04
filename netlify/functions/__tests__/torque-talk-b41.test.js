@@ -21,6 +21,9 @@ const ANON_JWT = `${b64({ alg: 'HS256' })}.${b64({ role: 'anon', iss: 'supabase'
 const ORIGIN = 'https://hub.torquedma.com';
 const PASS = access.mintPass('p'.repeat(40), 'tester-1', 3600 * 1000);
 const ENV = {
+  // B7: the B4–B6.1 money and input-bound mechanisms are tested at their original allowances via the supported env
+  // override; the new B7 defaults (32,000 input, 4 tool calls, $0.031 per turn) are pinned in torque-talk-b7.test.js.
+  TORQUE_TALK_MAX_INPUT_TOKENS: '24000', TORQUE_TALK_MAX_TOOL_CALLS: '3',
   TORQUE_TALK_ENABLED: 'true', TORQUE_TALK_MODEL: 'test-model-id', TORQUE_TALK_OPENAI_KEY: 'test-provider-key-not-real',
   TORQUE_TALK_PRICE_IN_PER_M: '0.10', TORQUE_TALK_PRICE_OUT_PER_M: '0.50',
   TORQUE_TALK_TURN_SECRET: 't'.repeat(40), TORQUE_TALK_IDENT_SECRET: 'i'.repeat(40), TORQUE_TALK_PREVIEW_SECRET: 'p'.repeat(40),

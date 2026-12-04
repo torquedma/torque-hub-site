@@ -10,11 +10,13 @@ const PUBLIC_CONTRACT = ['stock', 'year', 'make', 'model', 'trim', 'price', 'pho
 
 // What Torque Talk actually reads (a strict subset). No phones, street, photos or ids reach the model. B4: the published
 // Walkaround (buyer_intelligence) is read, but only its buyer-facing fields reach the model (see walkaroundOf).
+// B7: the seller's Torque Hub buyer line (cta_phone, the approved public number on every listing) is read so Torque Talk can give
+// it when asked (PUB-DEALER-IQ-02 phone rule). No other phone, street, photo or id column reaches the model.
 const LISTING_COLUMNS = ['stock', 'year', 'make', 'model', 'trim', 'price', 'dealer', 'category', 'subcategory', 'mileage',
   'engine', 'horsepower', 'hours', 'fuel', 'condition', 'transmission', 'drivetrain', 'description', 'sold', 'listing_state',
-  'public_city', 'public_state', 'buyer_intelligence'];
-const SEARCH_COLUMNS = ['stock', 'year', 'make', 'model', 'trim', 'price', 'category', 'subcategory', 'mileage', 'hours', 'sold',
-  'listing_state', 'public_city', 'public_state'];
+  'public_city', 'public_state', 'buyer_intelligence', 'cta_phone'];
+const SEARCH_COLUMNS = ['stock', 'year', 'make', 'model', 'trim', 'price', 'dealer', 'category', 'subcategory', 'mileage', 'hours', 'sold',
+  'listing_state', 'public_city', 'public_state', 'cta_phone'];
 
 const STOCK_RE = /^[A-Za-z0-9][A-Za-z0-9-]{1,23}$/;
 const TEXT_FILTER_RE = /^[A-Za-z0-9 &/-]{1,40}$/;
@@ -29,7 +31,8 @@ const PUBLIC_DATA_TIMEOUT_MS = 8000;
 const MIN_REQUEST_MS = 250;           // below this the turn deadline is treated as reached (no request is started)
 const SEARCH_PAGE = 1000;             // PostgREST page size; pages are read until a short page (the whole eligible marketplace)
 const SEARCH_MAX_PAGES = 20;          // safety stop only (20,000 rows); hitting it is an error, never a silent truncation
-const SEARCH_RESULTS = 5;
+const SEARCH_RESULTS = 5;             // per page (B7: pages of 5, so a buyer can ask for more without a wall of units)
+const SEARCH_MAX_PAGE = 10;
 
 // Strict shared price parser (A1). Accepts exactly the public formats in use: "26950", "$26950", "$26,950" (comma groups of 3),
 // optionally with ".dd" cents, or a JSON number. Anything else (blank, "Call", "26,95", "$1,2345", negative, zero) → null.
@@ -106,11 +109,12 @@ function walkaroundOf(bi) {
 function toFacts(row) {
   const f = {};
   for (const c of LISTING_COLUMNS) {
-    if (c === 'sold' || c === 'listing_state' || c === 'buyer_intelligence') continue;
+    if (c === 'sold' || c === 'listing_state' || c === 'buyer_intelligence' || c === 'cta_phone') continue;
     if (row[c] !== null && row[c] !== undefined && row[c] !== '') f[c] = row[c];
   }
   if (typeof f.description === 'string') f.description = f.description.slice(0, DESCRIPTION_MAX);
   f.price = parsePrice(row.price);
+  if (typeof row.cta_phone === 'string' && row.cta_phone.trim()) f.seller_phone = row.cta_phone.trim();
   const w = walkaroundOf(row.buyer_intelligence);
   if (w) f.walkaround = w;
   return f;
@@ -129,11 +133,11 @@ async function getListing(cfg, fetchImpl, stock, budget) {
 function cleanFilters(f) {
   const out = {};
   if (!f || typeof f !== 'object') return out;
-  for (const k of ['make', 'category', 'keyword']) {
+  for (const k of ['make', 'category', 'keyword', 'dealer']) {
     if (typeof f[k] === 'string' && TEXT_FILTER_RE.test(f[k].trim())) out[k] = f[k].trim();
   }
   for (const [k, lo, hi] of [['year_min', 1950, 2100], ['year_max', 1950, 2100], ['price_min', 1, 10000000], ['price_max', 1, 10000000],
-    ['mileage_max', 1, 5000000]]) {
+    ['mileage_max', 1, 5000000], ['page', 1, SEARCH_MAX_PAGE]]) {
     const v = Number(f[k]);
     if (f[k] !== null && f[k] !== undefined && Number.isInteger(v) && v >= lo && v <= hi) out[k] = v;
   }
@@ -193,17 +197,39 @@ function keywordConcepts(keyword) {
 // here on parsed values (the public price, year and mileage columns are text). Keyword concepts (plain words, or a buyer's
 // use expanded to suitable body words — B2) are matched against make, model, trim, category and subcategory; units matching
 // more concepts rank first, then lower price. Results are compact.
+const MAKE_ALIASES = { chevy: 'chevrolet', cat: 'caterpillar', deere: 'john deere', jd: 'john deere', ih: 'international', navistar: 'international',
+  freightliner: 'freightliner', pete: 'peterbilt', kw: 'kenworth', vw: 'volkswagen', mercedes: 'mercedes-benz', gm: 'gmc', nh: 'new holland' };
+function makeMatches(rowMake, want) {
+  const r = String(rowMake || '').toLowerCase().trim();
+  const w = String(want || '').toLowerCase().trim();
+  const a = MAKE_ALIASES[w] || w;
+  return !!r && (r === a || r.includes(a) || (r.length >= 3 && a.includes(r)));
+}
+
+// B7: dealer filter by seller name, distinctive word or stock prefix (resolved through the approved seller list).
+function dealerPrefix(name) {
+  const s = require('./knowledge').findSeller(name);
+  return s ? s.prefix : null;
+}
+
 async function searchInventory(cfg, fetchImpl, filters, budget) {
   const f = cleanFilters(filters);
   const kw = f.keyword ? keywordConcepts(f.keyword) : [];
   const lc = v => String(v || '').toLowerCase();
+  let prefix = null;
+  if (f.dealer) {
+    prefix = dealerPrefix(f.dealer);
+    if (!prefix) return { filters: f, total_matches: 0, results: [], note: 'dealer_not_found' };
+  }
+  const page = f.page || 1;
   const scored = [];
   for (const r of await allLiveRows(cfg, fetchImpl, budget)) {
     if (!isLive(r)) continue;
     const price = parsePrice(r.price);
     const year = parseCount(String(r.year == null ? '' : r.year));
     const miles = parseCount(r.mileage);
-    if (f.make && lc(r.make) !== lc(f.make)) continue;
+    if (prefix && !String(r.stock || '').toUpperCase().startsWith(prefix + '-')) continue;
+    if (f.make && !makeMatches(r.make, f.make)) continue;
     if (f.category && !lc(r.category).includes(lc(f.category)) && !lc(r.subcategory).includes(lc(f.category))) continue;
     if (f.year_min && !(year >= f.year_min)) continue;
     if (f.year_max && !(year !== null && year <= f.year_max)) continue;
@@ -219,15 +245,44 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
     scored.push({ r, price, year, miles, score });
   }
   scored.sort((a, b) => (b.score - a.score) || (a.price - b.price) || String(a.r.stock).localeCompare(String(b.r.stock)));
-  const results = scored.slice(0, SEARCH_RESULTS).map(({ r, price, year, miles }) => {
+  const start = (page - 1) * SEARCH_RESULTS;
+  const results = scored.slice(start, start + SEARCH_RESULTS).map(({ r, price, year, miles }) => {
     const o = { stock: r.stock, year, make: r.make || undefined, model: r.model || undefined,
-      body: r.trim || r.subcategory || undefined, price, miles: miles === null ? undefined : miles,
-      loc: [r.public_city, r.public_state].filter(Boolean).join(', ') || undefined };
+      type: r.subcategory || undefined, body: r.trim && r.trim !== r.subcategory ? r.trim : undefined, price, miles: miles === null ? undefined : miles,
+      hours: parseCount(r.hours) === null ? undefined : parseCount(r.hours),
+      seller: r.dealer || undefined, loc: [r.public_city, r.public_state].filter(Boolean).join(', ') || undefined };
     for (const k of Object.keys(o)) if (o[k] === undefined || o[k] === null) delete o[k];
     return o;
   });
-  return { filters: f, total_matches: scored.length, results };
+  return { filters: f, total_matches: scored.length, page, shown: results.length, has_more: start + results.length < scored.length, results };
+}
+
+// B7: live numbers for one seller (by stock prefix) from the same public rows: unit count, most-listed types and makes,
+// price range, the seller's Torque Hub buyer line and listed city.
+async function sellerLive(cfg, fetchImpl, prefix, budget) {
+  const rows = (await allLiveRows(cfg, fetchImpl, budget)).filter(r => isLive(r) && String(r.stock || '').toUpperCase().startsWith(prefix + '-'));
+  const top = (key) => {
+    const m = new Map();
+    for (const r of rows) { const v = String(r[key] || '').trim(); if (v) m.set(v, (m.get(v) || 0) + 1); }
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6).map(([name, count]) => ({ name, count }));
+  };
+  const prices = rows.map(r => parsePrice(r.price)).filter(p => p !== null);
+  const phone = top('cta_phone')[0];
+  const city = top('public_city')[0], st = top('public_state')[0];
+  return { live_units: rows.length, top_types: top('subcategory'), top_makes: top('make'),
+    lowest_price: prices.length ? Math.min(...prices) : undefined, highest_price: prices.length ? Math.max(...prices) : undefined,
+    torque_hub_phone: phone ? phone.name : undefined, listed_location: city ? [city.name, st && st.name].filter(Boolean).join(', ') : undefined };
+}
+
+// B7: every phone number on a live listing (the approved Torque Hub buyer lines), digits only. Used by the output check: a
+// reply may contain a phone number only if it is one of these.
+async function livePhones(cfg, fetchImpl, budget) {
+  const rows = await allLiveRows(cfg, fetchImpl, budget);   // paged: the whole live marketplace
+  const s = new Set();
+  for (const r of rows) for (const v of [r.cta_phone]) { const d = String(v || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''); if (d.length === 10) s.add(d); }
+  return s;
 }
 
 module.exports = { PUBLIC_DATA_TIMEOUT_MS, WALK_TEXT_MAX, PUBLIC_CONTRACT, LISTING_COLUMNS, SEARCH_COLUMNS, STOCK_RE, DESCRIPTION_MAX, getListing, searchInventory, keywordConcepts, USE_BODIES, walkaroundOf,
+  sellerLive, livePhones, makeMatches, SEARCH_RESULTS,
   cleanFilters, parsePrice, parseCount, PublicDataError };

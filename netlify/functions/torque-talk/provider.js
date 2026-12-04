@@ -9,21 +9,32 @@ class ProviderError extends Error { constructor(code) { super(code); this.name =
 const TOOLS = [
   {
     type: 'function', name: 'get_listing', strict: true,
-    description: 'Published facts for one live listing by stock number.',
+    description: 'Published facts for one live listing by stock number: specs, price, description, the published Walkaround and the seller\'s Torque Hub phone line.',
     parameters: { type: 'object', additionalProperties: false, required: ['stock'], properties: { stock: { type: 'string' } } },
   },
   {
     type: 'function', name: 'search_inventory', strict: true,
-    description: 'Search every live listing on the marketplace. Returns up to 5 best matches (keyword matches first, then lowest price) and the total number of matches. Use null for unused filters. keyword: body words (dump, flatbed, box, bucket, reefer, tractor) and/or the buyer\'s use (landscaping, tree service, equipment hauling); a use is expanded to suitable body types. Keep the buyer\'s budget and other stated limits in the filters.',
+    description: 'Search every live listing on Torque Hub. Returns 5 matches per page (keyword matches first, then lowest price), the total number of matches and has_more. Use null for unused filters. keyword: body or type words (dump, flatbed, box, bucket, reefer, tractor, excavator, enclosed) and/or the buyer\'s use (landscaping, tree service, equipment hauling); a use is expanded to suitable body types. make: manufacturer. category: equipment type or subtype as listed (Dump Truck, Box Truck, Car Hauler Trailer, Tractor, Excavator, Forklift...). dealer: a seller name or stock prefix. page: 2, 3... for more results of the same search. Keep the buyer\'s budget and other stated limits in the filters.',
     parameters: {
       type: 'object', additionalProperties: false,
-      required: ['keyword', 'make', 'category', 'year_min', 'year_max', 'price_min', 'price_max', 'mileage_max'],
+      required: ['keyword', 'make', 'category', 'dealer', 'year_min', 'year_max', 'price_min', 'price_max', 'mileage_max', 'page'],
       properties: {
-        keyword: { type: ['string', 'null'] }, make: { type: ['string', 'null'] }, category: { type: ['string', 'null'] },
+        keyword: { type: ['string', 'null'] }, make: { type: ['string', 'null'] }, category: { type: ['string', 'null'] }, dealer: { type: ['string', 'null'] },
         year_min: { type: ['integer', 'null'] }, year_max: { type: ['integer', 'null'] },
         price_min: { type: ['integer', 'null'] }, price_max: { type: ['integer', 'null'] }, mileage_max: { type: ['integer', 'null'] },
+        page: { type: ['integer', 'null'] },
       },
     },
+  },
+  {
+    type: 'function', name: 'get_seller', strict: true,
+    description: 'A Torque Hub seller\'s approved profile (what they sell, location, hours) plus live numbers: units listed now, most-listed types and makes, price range and their Torque Hub buyer phone line. name: seller name, a distinctive word (DeBary, HGR, Joe\'s) or a stock number/prefix.',
+    parameters: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: { type: 'string' } } },
+  },
+  {
+    type: 'function', name: 'get_buying_guide', strict: true,
+    description: 'Torque Hub\'s buying guide for an equipment type: what decides fit, condition points to inspect, and the questions serious buyers ask, plus the cross-category basics. category: the type (Dump Truck, Box Truck, Cab & Chassis, Car Hauler Trailer, Tractor, Excavator, Forklift...).',
+    parameters: { type: 'object', additionalProperties: false, required: ['category'], properties: { category: { type: 'string' } } },
   },
 ];
 

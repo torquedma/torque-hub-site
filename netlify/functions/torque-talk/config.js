@@ -59,10 +59,10 @@ function loadConfig(env = process.env) {
     priceInPerM: num(env, 'TORQUE_TALK_PRICE_IN_PER_M', NaN, 0.000001, 100),
     priceOutPerM: num(env, 'TORQUE_TALK_PRICE_OUT_PER_M', NaN, 0.000001, 400),
     maxOutputTokens: num(env, 'TORQUE_TALK_MAX_OUTPUT_TOKENS', 6000, 50, 16000),   // B4: 1,500 → 6,000 (includes reasoning tokens, per OpenAI's reasoning guide)
-    maxInputTokens: num(env, 'TORQUE_TALK_MAX_INPUT_TOKENS', 24000, 1000, 64000),   // B4 capacity: 10,000 → 24,000 (full descriptions, walkarounds, full history)
+    maxInputTokens: num(env, 'TORQUE_TALK_MAX_INPUT_TOKENS', 32000, 1000, 64000),   // B4: 10,000 → 24,000; B7: 32,000 (Knowledge Library instructions + seller and guide lookups)
     maxInputChars: num(env, 'TORQUE_TALK_MAX_INPUT_CHARS', 1500, 50, 4000),
     historyTurns: num(env, 'TORQUE_TALK_HISTORY_TURNS', 8, 0, 20),   // B4: question/answer pairs the model sees, in full (was 4, cut)
-    maxToolCalls: num(env, 'TORQUE_TALK_MAX_TOOL_CALLS', 3, 0, 5),
+    maxToolCalls: num(env, 'TORQUE_TALK_MAX_TOOL_CALLS', 4, 0, 5),   // B7: 3 → 4 (seller and buying-guide lookups alongside search)
     providerTimeoutMs: num(env, 'TORQUE_TALK_PROVIDER_TIMEOUT_MS', 30000, 1000, 60000),   // B4: 15 s → 30 s for medium reasoning on larger inputs
     // B4: explicit reasoning effort. OpenAI's gpt-6-luna page: effort supports none, low, medium (default), high, xhigh, max.
     reasoningEffort: ['none', 'low', 'medium', 'high', 'xhigh', 'max'].includes((env.TORQUE_TALK_REASONING_EFFORT || 'medium').trim())

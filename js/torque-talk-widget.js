@@ -34,7 +34,11 @@
   function netlifyPreviewHost(host) {
     return /^[a-z0-9-]+--torque-hub-site\.netlify\.app$/.test(host) && !/^main--/.test(host);
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { nounFor: nounFor, placeholderFor: placeholderFor, netlifyPreviewHost: netlifyPreviewHost }; }
+  // Reply formatting patterns (defined before the module export so offline tests exercise the same code).
+  var BULLET_RE = /^\s*(?:[-*•])\s+(.*)$/;
+  var LINK_PATH_RE = /^\/vehicle\.html\?stock=[A-Za-z0-9-]{3,24}$/;
+  var STOCK_SPLIT_RE = /\b([A-Z]{2,4}-[A-Z0-9]{3,12})\b/;
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { nounFor: nounFor, placeholderFor: placeholderFor, netlifyPreviewHost: netlifyPreviewHost, formatReply: formatReply }; }
   if (typeof document === 'undefined') return;
 
   var ENDPOINT = '/.netlify/functions/torque-talk';
@@ -142,6 +146,7 @@
     '#tt-input:focus{border-color:var(--wa-blue,#2563A8);box-shadow:0 0 0 3px rgba(37,99,168,.15)}' +
     '#tt-send{background:rgba(37,99,168,.10);color:var(--wa-blue,#2563A8)}#tt-send:hover{background:var(--wa-blue,#2563A8);color:#fff}' +
     '#tt-send:focus-visible,#tt-close:focus-visible{outline-color:var(--wa-blue,#2563A8)}' +
+    '.tt-assistant a.tt-link{color:var(--wa-blue,#2563A8);font-weight:700;text-decoration:underline;text-underline-offset:2px}' +
     '@media (max-width:640px){#tt-bar{max-width:100%;flex-wrap:wrap;row-gap:0;padding:8px 6px 4px 12px}' +
       '#tt-brand{flex-basis:100%;font-size:10.5px}#tt-bar-input,#tt-input{font-size:16px}' +
       '#tt-panel{left:0;right:0;top:auto;bottom:0;width:100%;max-width:100%;max-height:85vh;border-radius:18px 18px 0 0;border-bottom:0}' +
@@ -151,16 +156,37 @@
   // Reply formatting (release 1.3): plain-text replies become card-style paragraphs and blue-bulleted lists, and **bold**
   // spans become <strong>. Built only with createElement + textContent — never HTML strings — so no markup in a reply can
   // render or execute. Lines starting "- ", "* " or "• " are list items; "### x" headings are shown as bold text.
-  var BULLET_RE = /^\s*(?:[-*•])\s+(.*)$/;
-  function appendInline(parent, text) {
+  // B7: clickable listing links. The server sends links only for stock numbers it verified live this turn; each becomes an
+  // <a> to that listing on this same site (path checked against a fixed shape; built with createElement, never HTML).
+  function linkMap(links) {
+    var m = {};
+    (Array.isArray(links) ? links : []).forEach(function (l) {
+      if (l && typeof l.stock === 'string' && typeof l.path === 'string' && LINK_PATH_RE.test(l.path)) m[l.stock.toUpperCase()] = l.path;
+    });
+    return m;
+  }
+  function appendText(parent, text, links) {
+    var parts = String(text).split(STOCK_SPLIT_RE);
+    for (var i = 0; i < parts.length; i++) {
+      if (!parts[i]) continue;
+      var path = i % 2 === 1 ? links[parts[i].toUpperCase()] : null;
+      if (path) {
+        var a = document.createElement('a');
+        a.href = path; a.target = '_blank'; a.rel = 'noopener'; a.className = 'tt-link'; a.textContent = parts[i];
+        parent.appendChild(a);
+      } else parent.appendChild(document.createTextNode(parts[i]));
+    }
+  }
+  function appendInline(parent, text, links) {
     var parts = String(text).split(/\*\*(.+?)\*\*/);
     for (var i = 0; i < parts.length; i++) {
       if (!parts[i]) continue;
-      if (i % 2 === 1) { var s = document.createElement('strong'); s.textContent = parts[i]; parent.appendChild(s); }
-      else parent.appendChild(document.createTextNode(parts[i]));
+      if (i % 2 === 1) { var s = document.createElement('strong'); appendText(s, parts[i], links || {}); parent.appendChild(s); }
+      else appendText(parent, parts[i], links || {});
     }
   }
-  function formatReply(text) {
+  function formatReply(text, links) {
+    links = linkMap(links);
     var frag = document.createDocumentFragment();
     var list = null, para = null;
     String(text || '').split(/\r?\n/).forEach(function (raw) {
@@ -169,13 +195,13 @@
       if (m) {
         para = null;
         if (!list) { list = document.createElement('ul'); frag.appendChild(list); }
-        var li = document.createElement('li'); appendInline(li, m[1]); list.appendChild(li);
+        var li = document.createElement('li'); appendInline(li, m[1], links); list.appendChild(li);
       } else if (!ln.trim()) {
         list = null; para = null;
       } else {
         list = null;
         if (!para) { para = document.createElement('p'); frag.appendChild(para); } else para.appendChild(document.createTextNode(' '));
-        appendInline(para, ln.trim());
+        appendInline(para, ln.trim(), links);
       }
     });
     return frag;
@@ -217,9 +243,9 @@
     slot.appendChild(bar);
     document.body.appendChild(panel);
 
-    function line(role, text) {
+    function line(role, text, links) {
       var el;
-      if (role === 'assistant') { el = h('div', { 'class': 'tt-assistant' }); el.appendChild(formatReply(text)); }
+      if (role === 'assistant') { el = h('div', { 'class': 'tt-assistant' }); el.appendChild(formatReply(text, links)); }
       else el = h('p', { 'class': 'tt-' + role }, text);
       log.appendChild(el); log.scrollTop = log.scrollHeight; return el;
     }
@@ -246,7 +272,7 @@
       }).then(function (r) {
         pending.remove();
         if ((r.status === 503 || r.status === 403) && r.body && r.body.enabled === false) { hideAll(); return; }
-        if (r.body && typeof r.body.reply === 'string') line('assistant', r.body.reply);
+        if (r.body && typeof r.body.reply === 'string') line('assistant', r.body.reply, r.body.links);
         else line('assistant', UNAVAILABLE);
         if (r.body && r.body.token) {
           if (r.body.token !== state.token) state.history = [];

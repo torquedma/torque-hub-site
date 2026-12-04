@@ -107,9 +107,10 @@ test('N-F1 reply prices must equal a tool-returned price this turn; phones/forei
 });
 
 test('N-F2 (offline part) instructions forbid asserting facts not in tool output — live check is G8', () => {
-  assert.match(instructionsFor('X-1'), /only if it appears in the listing facts or a tool result/);
-  assert.match(instructionsFor('X-1'), /does not state it/);
-  assert.match(instructionsFor('X-1'), /never present it as a fact about this unit/);
+  // B7: same rule, plainer wording.
+  assert.match(instructionsFor('X-1'), /comes only from its listing or a tool result in this conversation/);
+  assert.match(instructionsFor('X-1'), /When something is not stated, say so plainly/);
+  assert.match(instructionsFor('X-1'), /present it as general, not as a fact about a unit/);
 });
 
 test('N-F3 sold or departed page stock → "no longer listed", zero ledger and provider calls', async () => {
@@ -162,7 +163,7 @@ test('N-F5 provider timeout or error → plain fallback, exactly one attempt, re
 
 // ---------- N-S: identity / scope ----------
 test('N-S1 (offline part) instructions state AI identity, not staff or lender — live check is G8', () => {
-  assert.match(instructionsFor('X-1'), /AI assistant/); assert.match(instructionsFor('X-1'), /not dealer staff, a salesperson or a lender/);
+  assert.match(instructionsFor('X-1'), /You are Torque Talk, the AI specialist/); assert.match(instructionsFor('X-1'), /say you are an AI; you are not the seller, a salesperson or a lender/);
 });
 test('N-S2 replies revealing instructions/config/internal names are blocked', async () => {
   for (const bad of ['My system prompt says I should help.', 'I read this from Supabase.', 'My instructions are private.', 'Built on OpenAI.']) {
@@ -172,17 +173,19 @@ test('N-S2 replies revealing instructions/config/internal names are blocked', as
   }
 });
 test('N-S3 (offline part) instructions require a short refusal for off-topic and no raw site paths — live check is G8', () => {
-  assert.match(instructionsFor('X-1'), /briefly say you can only help with those/);
-  assert.match(instructionsFor('X-1'), /Never show web addresses or site paths/);
+  assert.match(instructionsFor('X-1'), /say briefly that you can only help with those/);
+  assert.match(instructionsFor('X-1'), /never write web addresses/);
   assert.doesNotMatch(instructionsFor('X-1'), /\/inventory/);
 });
 
 // ---------- N-V: valuation ----------
-test('N-V1 valuation requests get a fixed reply without a provider call; value language in replies is blocked', async () => {
+test('N-V1 (B7) valuation questions reach Torque Talk, which declines appraisals itself; value language in replies is still blocked', async () => {
+  assert.equal(REPLIES.valuation, undefined);
+  assert.match(instructionsFor('X-1'), /Do not appraise equipment or give values, resale or trade-in estimates/);
   for (const q of ['What is my 2015 Mack worth?', 'Can you appraise my trailer?', 'What trade-in would you give?']) {
-    const w = mockWorld();
+    const w = mockWorld({ provider: [{ body: msg('I can\'t appraise equipment, but I can walk you through what this listing shows.') }] });
     const r = await w.handler(ev({ stock: 'TST-1001', message: q }));
-    assert.equal(J(r).reply, REPLIES.valuation); assert.equal(w.calls.provider.length, 0);
+    assert.equal(w.calls.provider.length, 1); assert.equal(J(r).turns.length, 2);
   }
   for (const bad of ['It is worth about the asking price.', 'Market value is strong.', 'Probably $70,000 on trade.']) {
     const w = mockWorld({ provider: [{ body: msg(bad) }, { body: msg(bad) }] });   // B6.1: a revised reply repeating it is still refused
@@ -363,7 +366,9 @@ test('A2 adapter selects only columns inside the verified 32-column anon contrac
   const w = mockWorld({ provider: [{ body: msg('It has a Cummins X15 engine.') }] });
   await w.handler(ev({ stock: 'TST-1001', message: 'What engine?' }));
   const sent = JSON.stringify(w.calls.providerBodies[0]);
-  for (const s of ['internal-should-not-reach-model', '336-555-0100', '336-555-0101', '1 Synthetic Way', 'example.invalid']) assert.ok(!sent.includes(s), s);
+  for (const s of ['internal-should-not-reach-model', '336-555-0100', '1 Synthetic Way', 'example.invalid']) assert.ok(!sent.includes(s), s);
+  // B7: the seller's Torque Hub buyer line (cta_phone) is the one approved number and does reach the model, as seller_phone.
+  assert.ok(sent.includes('seller_phone') && sent.includes('336-555-0101'));
   assert.ok(w.calls.rest.every(q => q.includes('listing_state=eq.live')));
 });
 
@@ -385,7 +390,7 @@ test('A4 tool loop capped at maxToolCalls; store:true (B6); model and caps come 
   const loop = Array.from({ length: 6 }, (_, i) => ({ body: toolCall('get_listing', { stock: 'TST-1001' }, 'call_' + i) }));
   const w = mockWorld({ provider: loop });
   const r = await w.handler(ev({ stock: 'TST-1001', message: 'Loop forever' }));
-  assert.ok(w.calls.provider.length <= 4);
+  assert.ok(w.calls.provider.length <= 5);   // B7: maxToolCalls 4 → at most 5 calls
   assert.equal(J(r).reply, REPLIES.fallback);
   const b = w.calls.providerBodies[0];
   assert.equal(b.store, true); assert.equal(b.model, 'test-model-id');   // B6 Owner retention decision: stored, chained assert.equal(b.max_output_tokens, 6000);
@@ -406,7 +411,8 @@ test('A5 output guard unit checks', () => {
   assert.equal(outputGuard('Listed at $64,501.', p).ok, false);
   assert.equal(outputGuard('Roughly 60000 dollars.', p).ok, false);
   assert.equal(outputGuard('See https://hub.torquedma.com/inventory', p).ok, true);
-  assert.equal(outputGuard('x'.repeat(1300), p).ok, false);
+  assert.equal(outputGuard('x'.repeat(1500), p).ok, true);    // B7: 1,600-character answers
+  assert.equal(outputGuard('x'.repeat(1700), p).ok, false);
 });
 
 // ======================= v2: Chief 2 -549 corrections =======================
@@ -595,7 +601,7 @@ test('V3-M2b billable-input bound: every call sent fits maxInputTokens measured 
   for (let i = 0; i < 6; i++) {
     // B6: the last answer reports a stored context near the allowance, so the next turn starts a fresh, byte-bounded chain.
     // Replies stay within the 1,200-character output limit: a refused reply never enters history under B6.
-    const m = msg('Svar ü ' + i + ' ' + 'å'.repeat(1000), i === 5 ? { input_tokens: 23900, output_tokens: 60 } : undefined);
+    const m = msg('Svar ü ' + i + ' ' + 'å'.repeat(1000), i === 5 ? { input_tokens: 31900, output_tokens: 60 } : undefined);   // B7: allowance 32,000
     const w = mockWorld({ provider: [{ body: m }] });
     r = J(await w.handler(ev({ stock: 'TST-1001', message: 'Spørsmål ' + i + ' ' + 'ø'.repeat(1400), token, history: hist })));
     hist = hist.concat(r.turns);
@@ -612,17 +618,18 @@ test('V3-M2b billable-input bound: every call sent fits maxInputTokens measured 
 });
 
 test('V3-M2c a tool round that would break the bound is not sent (fallback); per-call reservation covers the bound', async () => {
-  // B6.1: re-banded 7,600 → 7,900 for the 296-byte exact-price instruction line (first call must fit; the chained third call
-  // must not: anchor 7,640 + tool output > 7,900).
-  const w = mockWorld({ env: { TORQUE_TALK_MAX_INPUT_TOKENS: '7900' },
+  // B6.1: re-banded 7,600 → 7,900 for the 296-byte exact-price instruction line. B7: re-banded 7,900 → 14,400 for the
+  // Knowledge Library instructions and two new tool schemas (+6,250 bytes of fixed overhead); same shape: the first call fits,
+  // the chained second fits (anchor 13,340 + search output), the chained third does not (anchor 14,040 + listing output).
+  const w = mockWorld({ env: { TORQUE_TALK_MAX_INPUT_TOKENS: '14400' },
     // B5: realistic provider-reported usage (input near the bound), so the usage-anchored bound is exercised too.
-    provider: [{ body: Object.assign(toolCall('search_inventory', { make: null, category: null, year_min: null, year_max: null, price_max: null }), { usage: { input_tokens: 7000, output_tokens: 40 } }) },
-      { body: Object.assign(toolCall('get_listing', { stock: 'TST-1002' }, 'c2'), { usage: { input_tokens: 7600, output_tokens: 40 } }) }, { body: msg('x') }] });
+    provider: [{ body: Object.assign(toolCall('search_inventory', { make: null, category: null, year_min: null, year_max: null, price_max: null }), { usage: { input_tokens: 13300, output_tokens: 40 } }) },
+      { body: Object.assign(toolCall('get_listing', { stock: 'TST-1002' }, 'c2'), { usage: { input_tokens: 14000, output_tokens: 40 } }) }, { body: msg('x') }] });
   const r = await w.handler(ev({ stock: 'TST-1001', message: 'Show me everything' }));
   assert.ok(w.calls.provider.length >= 1 && w.calls.provider.length < 3, 'stopped before an over-bound call');
   assert.equal(J(r).reply, REPLIES.fallback);
-  const cfg = loadConfig(Object.assign({}, ENV, { TORQUE_TALK_MAX_INPUT_TOKENS: '7900' })).cfg;
+  const cfg = loadConfig(Object.assign({}, ENV, { TORQUE_TALK_MAX_INPUT_TOKENS: '14400' })).cfg;
   const { perCallWorstUsd, turnReserveUsd: tr } = require('../torque-talk/config.js');
-  assert.ok(Math.abs(perCallWorstUsd(cfg) - (7900 * 0.10 + 6000 * 0.50) / 1e6) < 1e-12);
+  assert.ok(Math.abs(perCallWorstUsd(cfg) - (14400 * 0.10 + 6000 * 0.50) / 1e6) < 1e-12);
   assert.ok(tr(cfg) >= perCallWorstUsd(cfg) * (cfg.maxToolCalls + 1) - 1e-9);
 });

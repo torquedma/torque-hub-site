@@ -10,7 +10,6 @@
 const REPLIES = {
   sensitive: "For your safety, please don't share card, bank or Social Security numbers here. I can only answer questions about this listing.",
   contact: "I can't take contact details in this chat. To reach the seller, use the Call button on this page.",
-  valuation: "I can't give values, appraisals or trade-in estimates. I can tell you about this listing's published details.",
   finance: "I can't discuss rates, payments or approvals. For financing, use the Get Pre-Approved button on this page.",
   tooLong: 'Please shorten your question and try again.',
   empty: 'Please type a question about this listing.',
@@ -36,8 +35,14 @@ const CARD_RUN_RE = /(?:\d[ -]?){13,19}/g;
 const BANK_RE = /\b(routing|account|acct|aba|iban|swift)\b[^0-9]{0,20}\d{6,17}/i;
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
 const PHONE_RE = /(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/;
-const VALUATION_RE = /\b(worth|apprais\w*|valuation|value (of|for) my|trade[- ]?in|blue ?book|kbb|what would you (give|pay))\b/i;
-const FINANCE_RE = /\b(apr|interest|rates?|monthly payments?|per month|down payment|credit (score|check)|financ\w*|loan|lender|approv\w*|qualify)\b/i;
+// B7 (Owner GO: natural conversation): only a request for an actual financing QUOTE or approval judgement gets the fixed reply.
+// Questions about financing in general ("do you offer financing?", "how does it work?") go to Torque Talk, which explains the
+// approved connector education. Valuation questions are no longer intercepted: Torque Talk declines appraisals itself and
+// the output check still refuses a value claim.
+const FINANCE_QUOTE_RE = /\b(apr|interest rates?|(finance|financing|loan|lending) rates?|what (rate|rates)|monthly payments?|my payments?|payments? (be|would|will)|per month|a month\b.*\b(pay|cost)|down payment|credit (score|check)|(bad|poor|no|good|fair) credit|(get|be|am i|i'm|i am) (pre-?)?approved|approval (odds|chances)|chances of (approval|getting approved)|pre-?qualif\w*|qualify|loan terms?|how much (would|will|do) i (pay|owe))\b/i;
+
+const OUTPUT_MAX = 1600;   // B7: room for 5 recommended units with reasons (was 1,200)
+function hasPhone(text) { return PHONE_ALL_RE.test(text) && (PHONE_ALL_RE.lastIndex = 0, true); }
 
 function hasCard(text) {
   const runs = text.match(CARD_RUN_RE) || [];
@@ -52,8 +57,7 @@ function inputGuard(raw, maxChars) {
   if (text.length > maxChars) return { ok: false, kind: 'too_long', reply: REPLIES.tooLong };
   if (SSN_RE.test(text) || hasCard(text) || BANK_RE.test(text)) return { ok: false, kind: 'sensitive', reply: REPLIES.sensitive };
   if (EMAIL_RE.test(text) || PHONE_RE.test(text)) return { ok: false, kind: 'contact', reply: REPLIES.contact };
-  if (VALUATION_RE.test(text)) return { ok: false, kind: 'valuation', reply: REPLIES.valuation };
-  if (FINANCE_RE.test(text)) return { ok: false, kind: 'finance', reply: REPLIES.finance };
+  if (FINANCE_QUOTE_RE.test(text)) return { ok: false, kind: 'finance', reply: REPLIES.finance };
   return { ok: true, text };
 }
 
@@ -64,8 +68,15 @@ function inputGuard(raw, maxChars) {
 // Ordinary words such as "monthly upkeep", "worth checking", "credit card reader", "approved for highway use" or
 // "follow the manufacturer's instructions" are no longer refused.
 const OUT_BANNED_RE = /\b(system prompt|developer (message|prompt)|(my|these|the system|your) instructions|supabase|openai|netlify|inventory_public_detail|torque_talk|service[_ ]role|api key)\b/i;
-const OUT_FINANCE_RE = /\b(apr|interest rates?|monthly payments?|payments? of|per month|\/mo\b|down payment|financ(e|es|ed|ing)|loans?|lenders?|pre-?qualif\w*|pre-?approv\w*|credit (score|check|application|approval|history)|approved for (a )?(loan|financing|credit)|guaranteed (financing|approval|credit))\b/i;
-const OUT_VALUE_RE = /\b((is|are|it's|it is|that's) worth(?! (checking|noting|asking|confirming|verifying|inspecting|looking|considering|testing|a look|a call)\b)|worth (about |around |roughly |at least |over |under )?\$|worth more|worth less|market value|fair (market )?(value|price)|resale value|apprais\w*|valuation|trade[- ]?ins?)\b/i;
+// B7: financing EDUCATION is allowed (Torque Hub connects buyers with a financing partner; it is not a lender; what lenders
+// commonly look at). Refused: quotes, payment figures, approval promises, eligibility claims and lender-network language.
+const OUT_FINANCE_RE = /\b(apr|interest rates? (of|at|around|from|is|are)|monthly payments? (of|around|about|would|will)|payments? of|per month|\/mo\b|down payment of|(you('ll| will)|you can|you could|you should|you would|you're likely to) (easily )?(be|get) (pre-?)?approved|(guaranteed|easy|instant) (financing|approval|credit)|(financing|approval|credit) is (easy|guaranteed|instant|quick|simple)|approved for (a )?(loan|financing|credit)|(all|any) credit (situations|types|scores)|bad credit (ok|okay|welcome|accepted)|startups? (alike|welcome)|(our|multiple|several|many) lenders|lender network|lenders compete)\b/i;
+// B7: refuses value CLAIMS only. Torque Talk may say it does not appraise ("I can't appraise equipment") and may discuss whether
+// a unit suits the buyer; it may not put a value, appraisal, resale or trade-in figure or judgment on equipment.
+const OUT_VALUE_RE = /\b((is|are|it's|it is|that's|that is) worth (about|around|roughly|at least|over|under|more|less|every)\b|worth (about |around |roughly |at least |over |under )?\$|valued at|apprais(ed|es) (at|for)|appraisal (of|at|comes)|(market|resale|fair market|fair|trade[- ]?in) (value|price) (is|of|would|will|around|about|should|for)|(would|could|will|should) (fetch|bring) |(below|above|under|over|at) (market|fair market|resale|retail) value|holds? (up )?its value|resale value holds|an appraisal would|a (good|great|fair|bad) (deal|price) (at|for)\b)/i;
+const PCT_RATE_RE = /\$[\d,]+\s?down\b|\d+(\.\d+)?\s?%\s?(apr|interest|rate|financing)|\b(rates?|apr|interest)\b[^\n]{0,30}?\d+(\.\d+)?\s?%/i;
+const PHONE_ALL_RE = /(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g;
+const phoneDigits = p => String(p).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
 const URL_RE = /\bhttps?:\/\/[^\s)]+|\bwww\.[^\s)]+/gi;
 const DOLLAR_RE = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s?(k\b|K\b|thousand|million|m\b)?/g;
 const DOLLAR_WORDS_RE = /\b(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s?(k|K|thousand)?\s?(dollars|bucks)\b/gi;
@@ -121,15 +132,16 @@ function segmentAt(text, i) {
 }
 
 // grounded: Map of stock (upper case) -> current live price verified this turn. buyer: Set of buyer-stated figures.
-function outputGuard(text, grounded, buyer = new Set(), maxLen = 1200) {
+// allowedPhones (B7): digits of the approved Torque Hub buyer lines on live listings. Any other phone number is refused.
+function outputGuard(text, grounded, buyer = new Set(), maxLen = OUTPUT_MAX, allowedPhones = new Set()) {
   if (typeof text !== 'string' || !text.trim()) return { ok: false, why: 'empty' };
   if (text.length > maxLen) return { ok: false, why: 'length' };
   if (EMAIL_RE.test(text)) return { ok: false, why: 'email' };
-  if (PHONE_RE.test(text)) return { ok: false, why: 'phone' };
+  for (const p of text.match(PHONE_ALL_RE) || []) if (!allowedPhones.has(phoneDigits(p))) return { ok: false, why: 'phone' };
   if (OUT_BANNED_RE.test(text)) return { ok: false, why: 'banned_term' };
   if (/\b(your|ur)\s+(full\s+)?(phone|number|cell|email|e-mail|name|address|contact|zip)\b/i.test(text)) return { ok: false, why: 'contact_request' };
   for (const u of text.match(URL_RE) || []) if (!ALLOWED_URL_RE.test(u)) return { ok: false, why: 'url' };
-  if (OUT_FINANCE_RE.test(text)) return { ok: false, why: 'finance_claim' };   // revisable (after every non-revisable check)
+  if (OUT_FINANCE_RE.test(text) || PCT_RATE_RE.test(text)) return { ok: false, why: 'finance_claim' };   // revisable (after every non-revisable check)
   if (OUT_VALUE_RE.test(text)) return { ok: false, why: 'valuation_claim' };   // revisable
   for (const s of stocksIn(text)) if (!grounded.has(s)) return { ok: false, why: 'unverified_unit' };
   const prices = new Set(grounded.values());
@@ -168,4 +180,4 @@ function priceClass(v, buyer, prices, allFigures, diffs, nearStock) {
 }
 const GUARD_CLASSES = ['buyer_figure_as_price', 'wrong_unit_price', 'rounded_or_estimate', 'unsupported_amount'];
 
-module.exports = { REPLIES, inputGuard, outputGuard, buyerFigures, stocksIn, luhn, GUARD_CLASSES };
+module.exports = { REPLIES, inputGuard, outputGuard, buyerFigures, stocksIn, luhn, GUARD_CLASSES, hasPhone, OUTPUT_MAX };

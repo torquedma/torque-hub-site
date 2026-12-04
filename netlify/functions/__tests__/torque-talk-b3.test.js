@@ -20,6 +20,9 @@ const ANON_JWT = `${b64({ alg: 'HS256' })}.${b64({ role: 'anon', iss: 'supabase'
 const ORIGIN = 'https://hub.torquedma.com';
 const PASS = access.mintPass('p'.repeat(40), 'tester-1', 3600 * 1000);
 const ENV = {
+  // B7: the B4–B6.1 money and input-bound mechanisms are tested at their original allowances via the supported env
+  // override; the new B7 defaults (32,000 input, 4 tool calls, $0.031 per turn) are pinned in torque-talk-b7.test.js.
+  TORQUE_TALK_MAX_INPUT_TOKENS: '24000', TORQUE_TALK_MAX_TOOL_CALLS: '3',
   TORQUE_TALK_ENABLED: 'true', TORQUE_TALK_MODEL: 'test-model-id', TORQUE_TALK_OPENAI_KEY: 'test-provider-key-not-real',
   TORQUE_TALK_PRICE_IN_PER_M: '0.10', TORQUE_TALK_PRICE_OUT_PER_M: '0.50',
   TORQUE_TALK_TURN_SECRET: 't'.repeat(40), TORQUE_TALK_IDENT_SECRET: 'i'.repeat(40), TORQUE_TALK_PREVIEW_SECRET: 'p'.repeat(40),
@@ -148,8 +151,8 @@ test('B3-L1 output allowance sent to the provider equals config (B4: 6,000); res
 
 test('B3-I1 starter-business guidance: work-ready affordable units first; body/upfit/setup needs and cost stated plainly', () => {
   const s = instructionsFor('P-1');
-  assert.match(s, /starting a business or on a tight budget, put affordable units that are ready to work as listed \(body already fitted\) first/);
-  assert.match(s, /cab and chassis, or a unit that needs a body, upfit or other setup before it can do the job, say so plainly and that it adds cost/);
-  assert.match(s, /three to five suitable live units/);
+  assert.match(s, /Put units that are ready to work first for a buyer starting out; say plainly when a unit needs a body, upfit or setup/);
+  assert.match(s, /Do not estimate costs no listing states \(bodies, repairs, freight\); describe them in words/);
+  assert.match(s, /Usually show three to five/);
   assert.match(REPLIES.incomplete, /ran longer than I can show/);
 });
