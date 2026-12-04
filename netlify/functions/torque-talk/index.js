@@ -15,12 +15,14 @@ const MAX_BODY = 256 * 1024;   // B6: the widget resends the signed conversation
 const MAX_REVERIFY = 6;
 // B6.1-C: output-check failures the model may correct once. Safety failures (banned terms, contact details, links, internal
 // names, empty) are never revised: they end the turn with the plain fallback, as before.
-const RECOVERABLE = new Set(['dollar', 'dollar_mismatch', 'unverified_unit', 'length']);
+const RECOVERABLE = new Set(['dollar', 'dollar_mismatch', 'unverified_unit', 'length', 'finance_claim', 'valuation_claim']);   // B6.1-W adds financing/valuation claims
 const REVISION_NOTE = {
   dollar: 'Your last reply was not shown to the buyer because it contains a dollar amount that is not an exact listed price, an exact difference between two listed prices, or the buyer\'s own budget.',
   dollar_mismatch: 'Your last reply was not shown to the buyer because it places a dollar amount beside a unit whose listed price is different.',
   unverified_unit: 'Your last reply was not shown to the buyer because it names a stock number that is not a live unit you looked up in this conversation.',
   length: 'Your last reply was not shown to the buyer because it is too long.',
+  finance_claim: 'Your last reply was not shown to the buyer because it talks about financing, loans, payments or credit. Torque Talk never discusses financing; for that the buyer uses the Get Pre-Approved button on the page.',
+  valuation_claim: 'Your last reply was not shown to the buyer because it gives a value, appraisal, resale or trade-in judgment. Torque Talk never values equipment; describe the listed facts instead.',
 };
 const REVISION_RULES = ' Rewrite that same answer for the buyer: keep everything useful and correct the problem. Use only exact listed prices from this conversation, exact differences between them, or the buyer\'s own budget; describe any other cost in words without a number; name only units you looked up. Keep it under 1,000 characters. Reply with the corrected answer only and do not mention this note.';   // B6: earlier-mentioned units re-verified live per reply (parallel, deadline-bounded)
 const MAX_REQUEST_BYTES = 160 * 1024;   // B5-A (Chief 2 amendment): serialized provider request ceiling (160 KiB), independent of token accounting

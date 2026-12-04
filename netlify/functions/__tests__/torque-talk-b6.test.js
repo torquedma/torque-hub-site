@@ -160,7 +160,7 @@ test('B6-P3 price validation separates buyer budgets, grounded stock-to-price pa
   assert.deepEqual(ok('Expect to resell it for around $15,000.'), { ok: false, why: 'dollar', cls: 'rounded_or_estimate' }, 'invented valuation (near a supported figure)');
   assert.deepEqual(ok('Budget $20,000 and you could get $22,000 back later.', [20000]), { ok: false, why: 'dollar', cls: 'unsupported_amount' });
   assert.deepEqual(ok('JOE-13804643 is $14,900.'), { ok: false, why: 'unverified_unit' }, 'unit not verified this turn');
-  assert.deepEqual(ok('It is worth $18,000.').why, 'banned_term', 'valuation language still blocked');
+  assert.deepEqual(ok('It is worth $18,000.').why, 'valuation_claim', 'valuation language still blocked (B6.1-W: revisable class)');
   // Comparisons: the exact difference between two grounded figures is arithmetic on real data, not a new price.
   assert.equal(ok('MPX-4FT7999 costs $7,500 less than DAV-3475.').ok, true, 'difference between two grounded prices');
   assert.equal(ok('MPX-4FT7999 leaves $9,500 of your budget for tires and service.', [20000]).ok, true, 'difference from the buyer budget');

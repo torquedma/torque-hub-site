@@ -57,7 +57,15 @@ function inputGuard(raw, maxChars) {
   return { ok: true, text };
 }
 
-const OUT_BANNED_RE = /\b(apr|interest rate|monthly|per month|\/mo\b|down payment|approv\w*|guarantee\w*|pre-?qualif\w*|credit|financ\w*|loan|lender|worth|apprais\w*|valuation|trade[- ]?in|market value|instructions?|system prompt|supabase|openai|netlify|inventory_public_detail|torque_talk|service[_ ]role|api key)\b/i;
+// B6.1-W (Chief 1 ruling A+B): the output ban targets actual prohibited claims, not ordinary vocabulary.
+// - OUT_BANNED_RE (NON-revisable, security): system / vendor / internal names and prompt-disclosure phrases.
+// - OUT_FINANCE_RE and OUT_VALUE_RE (revisable): financing and valuation claims. A completed answer that makes one gets the
+//   existing B6.1 one-time revision; if the revision still makes one, the plain fallback is shown.
+// Ordinary words such as "monthly upkeep", "worth checking", "credit card reader", "approved for highway use" or
+// "follow the manufacturer's instructions" are no longer refused.
+const OUT_BANNED_RE = /\b(system prompt|developer (message|prompt)|(my|these|the system|your) instructions|supabase|openai|netlify|inventory_public_detail|torque_talk|service[_ ]role|api key)\b/i;
+const OUT_FINANCE_RE = /\b(apr|interest rates?|monthly payments?|payments? of|per month|\/mo\b|down payment|financ(e|es|ed|ing)|loans?|lenders?|pre-?qualif\w*|pre-?approv\w*|credit (score|check|application|approval|history)|approved for (a )?(loan|financing|credit)|guaranteed (financing|approval|credit))\b/i;
+const OUT_VALUE_RE = /\b((is|are|it's|it is|that's) worth(?! (checking|noting|asking|confirming|verifying|inspecting|looking|considering|testing|a look|a call)\b)|worth (about |around |roughly |at least |over |under )?\$|worth more|worth less|market value|fair (market )?(value|price)|resale value|apprais\w*|valuation|trade[- ]?ins?)\b/i;
 const URL_RE = /\bhttps?:\/\/[^\s)]+|\bwww\.[^\s)]+/gi;
 const DOLLAR_RE = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s?(k\b|K\b|thousand|million|m\b)?/g;
 const DOLLAR_WORDS_RE = /\b(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s?(k|K|thousand)?\s?(dollars|bucks)\b/gi;
@@ -121,6 +129,8 @@ function outputGuard(text, grounded, buyer = new Set(), maxLen = 1200) {
   if (OUT_BANNED_RE.test(text)) return { ok: false, why: 'banned_term' };
   if (/\b(your|ur)\s+(full\s+)?(phone|number|cell|email|e-mail|name|address|contact|zip)\b/i.test(text)) return { ok: false, why: 'contact_request' };
   for (const u of text.match(URL_RE) || []) if (!ALLOWED_URL_RE.test(u)) return { ok: false, why: 'url' };
+  if (OUT_FINANCE_RE.test(text)) return { ok: false, why: 'finance_claim' };   // revisable (after every non-revisable check)
+  if (OUT_VALUE_RE.test(text)) return { ok: false, why: 'valuation_claim' };   // revisable
   for (const s of stocksIn(text)) if (!grounded.has(s)) return { ok: false, why: 'unverified_unit' };
   const prices = new Set(grounded.values());
   const diffs = (base, others) => { const d = new Set(); for (const a of base) for (const b of others) if (a !== b) d.add(Math.abs(a - b)); return d; };
