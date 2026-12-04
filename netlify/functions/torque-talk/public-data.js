@@ -147,11 +147,11 @@ function cleanFilters(f) {
 
 // Every live row, paged until a short page (A2: the full eligible marketplace, no fixed row ceiling). Only the search columns.
 // Order is stock then id (the unique row id), so paging is deterministic even if a stock number were duplicated.
-async function allLiveRows(cfg, fetchImpl, budget) {
+async function allLiveRows(cfg, fetchImpl, budget, columns = SEARCH_COLUMNS) {
   const rows = [];
   for (let page = 0; page < SEARCH_MAX_PAGES; page++) {
     const batch = await rest(cfg, fetchImpl,
-      `select=${SEARCH_COLUMNS.join(',')}&listing_state=eq.live&order=stock.asc,id.asc&limit=${SEARCH_PAGE}&offset=${page * SEARCH_PAGE}`, budget);
+      `select=${columns.join(',')}&listing_state=eq.live&order=stock.asc,id.asc&limit=${SEARCH_PAGE}&offset=${page * SEARCH_PAGE}`, budget);
     rows.push(...batch);
     if (batch.length < SEARCH_PAGE) return rows;
   }
@@ -191,7 +191,9 @@ const EXPAND = {
   mechanic: ['service', 'mechanic'], moving: ['box', 'cube'], delivery: ['box', 'step', 'cargo'], food: ['concession', 'food'],
   spotter: ['yard', 'spotter'], jockey: ['yard', 'spotter'], manlift: ['boom', 'scissor'], lift: ['lift', 'boom', 'scissor'],
 };
-const GENERIC = new Set(['truck', 'trailer', 'equipment', 'machine', 'unit', 'vehicle', 'ft', 'foot', 'feet', 'in', 'inch', 'lb', 'ton'].map(stem));
+const GENERIC = new Set(['truck', 'trailer', 'equipment', 'machine', 'unit', 'vehicle', 'ft', 'foot', 'feet', 'in', 'inch', 'lb', 'ton',
+  // B7.3: position and build modifiers describe a feature rather than name one ("front loader", "rear PTO", "hydraulic thumb").
+  'front', 'rear', 'back', 'side', 'hydraulic', 'heavy', 'duty', 'mounted', 'installed', 'equipped', 'factory'].map(stem));
 const isWeak = w => GENERIC.has(w) || /^\d+$/.test(w);   // head words, units and bare numbers only break ties
 // Top-level marketplace categories: a category filter naming one filters on the category column itself.
 const CATEGORY_NAMES = { truck: 'trucks', trailer: 'trailers', farm: 'farm', construction: 'construction', landscape: 'landscape', landscaping: 'landscape', other: 'other' };
@@ -277,6 +279,56 @@ function dealerPrefix(name) {
   return s ? s.prefix : null;
 }
 
+// B7.3 (Chief 1, D5): equipment features, attachments and body configurations are discoverable from each live listing's
+// structured Key Details ("- Loader: Kubota LA211 with bucket", "- Liftgate: 3,500 lb tuck-under", "- Rear PTO: 540 RPM").
+// Only those label: value lines are read (never free description prose). Identity, mileage/hours, condition, history and
+// warranty lines are not features. A line whose value says the item is absent, optional, add-on, future or merely compatible
+// is NOT an installed feature and is never matched.
+const SEARCH_READ_COLUMNS = SEARCH_COLUMNS.concat(['description']);   // the description is read only to extract Key Details lines
+const FEATURE_SKIP = new Set(['stock #', 'stock', 'vin', 'serial #', 'serial', 'year', 'make', 'model', 'mileage', 'hours', 'hours shown',
+  'condition', 'seller history', 'warranty', 'price', 'location', 'title', 'dealer', 'seller',
+  // parts and attachments: what a part came off or fits is not a feature of the listing itself
+  'removed from', 'fits', 'fitment', 'compatibility', 'compatible with', 'application', 'applications', 'used on']);
+const FEATURE_ABSENT_RE = /^\s*(no|none|n\/?a|not\b|without|missing|removed|absent|unknown|not stated)\b/i;
+const FEATURE_NOT_INSTALLED_RE = /\b(not (installed|included|equipped|fitted|present)|can be (added|installed|fitted)|optional|option available|available (at|for) (extra|additional)|add-?on available|for future|prewired|pre-wired|wired and braced|compatible with|ready for|provision for|sold separately)\b/i;
+const FEATURE_LINE_MAX = 140;
+// Words that name a feature only in a type name, never in an equipment line ("Cold A/C" is not refrigeration).
+const FEATURE_STOP = new Set(['cold', 'air', 'power', 'light', 'new', 'used'].map(w => w));
+function keyDetailFeatures(description) {
+  const d = String(description || '');
+  const at = d.indexOf('Key Details');
+  if (at < 0) return [];
+  const block = d.slice(at + 'Key Details'.length).split(/\n\s*\n/)[0];
+  const out = [];
+  for (const line of block.split('\n')) {
+    const m = /^\s*-\s*([^:\n]{1,40}):\s*(.+?)\s*$/.exec(line);
+    if (!m) continue;
+    const label = m[1].trim(), value = m[2].trim();
+    if (FEATURE_SKIP.has(label.toLowerCase())) continue;
+    if (FEATURE_ABSENT_RE.test(value) || FEATURE_NOT_INSTALLED_RE.test(value)) continue;
+    out.push({ text: (label + ': ' + value).slice(0, FEATURE_LINE_MAX), words: new Set(words(label + ' ' + value)) });
+  }
+  return out;
+}
+
+const SEARCH_SCOPE = 'Every live listing: type, make, model, body/trim, transmission, and the installed equipment lines of each listing\'s Key Details. Details written only in description prose are not searched.';
+function limitedOut(f, price, year, miles) {
+  return (f.year_min && !(year >= f.year_min)) || (f.year_max && !(year !== null && year <= f.year_max)) ||
+    (f.price_min && price < f.price_min) || (f.price_max && price > f.price_max) || (f.mileage_max && !(miles !== null && miles <= f.mileage_max));
+}
+
+// B7.3 (Chief 1, D1): "tractor" means two different things on this marketplace. A highway (semi) tractor is a Trucks listing
+// (Day Cab Tractor); a farm or lawn tractor is a Farm/Landscape listing. Context words decide which one the buyer means; with
+// no context, both stay in and the result says how many of each, so Torque Talk can ask.
+const SEMI_CONTEXT = new Set(['semi', 'day', 'daycab', 'sleeper', 'highway', 'otr', 'wheeler', 'rig', 'cdl', 'fifth', 'reefer', 'van', 'freight', 'haul', 'hauling', 'trucking', 'road', 'owner', 'operator', 'regional', 'linehaul'].map(stem));
+const FARM_CONTEXT = new Set(['farm', 'acre', 'hay', 'bale', 'pasture', 'pto', 'loader', 'cutter', 'bush', 'hog', 'mower', 'mowing', 'garden', 'lawn', 'compact', 'utility', 'subcompact', 'implement', 'plow', 'disk', 'tiller', 'field', 'cattle', 'barn'].map(stem));
+function tractorSense(text) {
+  const ws = words(text);
+  if (!ws.includes('tractor')) return null;
+  const semi = ws.some(w => SEMI_CONTEXT.has(w)), farm = ws.some(w => FARM_CONTEXT.has(w));
+  return semi && !farm ? 'highway' : farm && !semi ? 'farm' : 'ambiguous';
+}
+
 async function searchInventory(cfg, fetchImpl, filters, budget) {
   const f = cleanFilters(filters);
   const kw = f.keyword ? keywordConcepts(f.keyword) : [];
@@ -294,11 +346,17 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
   const catWords = f.category ? words(f.category).filter(w => !FILLER.has(w)) : [];
   const catTop = catWords.length && catWords.every(w => CATEGORY_NAMES[w] || GENERIC.has(w)) && catWords.some(w => CATEGORY_NAMES[w])
     ? CATEGORY_NAMES[catWords.find(w => CATEGORY_NAMES[w])] : null;
-  let transUnknown = 0;
-  const scored = [];
-  const allRowsCache = await allLiveRows(cfg, fetchImpl, budget);
+  const allRowsCache = await allLiveRows(cfg, fetchImpl, budget, SEARCH_READ_COLUMNS);
+  // B7.3 D1: semi vs farm tractor, from the buyer's own words in the keyword and category.
+  const sense = tractorSense([f.keyword, f.category].filter(Boolean).join(' '));
+  const isHighwayRow = r => lc(r.category) === 'trucks';
+  const isFarmRow = r => ['farm', 'landscape'].includes(lc(r.category));
+  const specific = kw.filter(c => !c.generic), generic = kw.filter(c => c.generic);
+  const cand = [];
   for (const r of allRowsCache) {
     if (!isLive(r)) continue;
+    if (sense === 'highway' && isFarmRow(r)) continue;
+    if (sense === 'farm' && isHighwayRow(r)) continue;
     const price = parsePrice(r.price);
     const year = parseCount(String(r.year == null ? '' : r.year));
     const miles = parseCount(r.mileage);
@@ -310,27 +368,42 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
       const need = catSpecific.length ? catSpecific : catAll;
       if (!need.length || !need.every(c => [...c].some(w => typeWords.has(w)))) continue;
     }
-    if (f.year_min && !(year >= f.year_min)) continue;
-    if (f.year_max && !(year !== null && year <= f.year_max)) continue;
-    if (f.price_min && price < f.price_min) continue;
-    if (f.price_max && price > f.price_max) continue;
-    if (f.mileage_max && !(miles !== null && miles <= f.mileage_max)) continue;
-    const trans = transmissionKind(r.transmission);
-    let score = 0;
+    let score = 0, feature, full = true;
     if (kw.length) {
       const hay = new Set(words([r.make, r.model, r.trim, r.category, r.subcategory].join(' ')));
       // B7.2: model numbers written either way ("F550" / "F-550 SD", "T880"): a query word with a digit also matches the
       // model or trim with punctuation removed.
       const compact = (lc(r.model) + ' ' + lc(r.trim)).replace(/[^a-z0-9 ]/g, '').split(' ').concat([lc(r.model).replace(/[^a-z0-9]/g, '')]);
       const hit = c => [...c].some(w => hay.has(w) || (/\d/.test(w) && /[a-z]/.test(w) && w.length >= 3 && compact.some(t => t.startsWith(w))));
-      const specific = kw.filter(c => !c.generic), generic = kw.filter(c => c.generic);
-      const sHits = specific.filter(hit).length;
-      if (specific.length ? sHits === 0 : !generic.some(hit)) continue;
-      score = sHits * 10 + generic.filter(hit).length;
+      // B7.3 D5: a specific word not found in the unit's type, make, model or body can be found in an installed Key Details
+      // feature line. Feature matches rank below type matches and carry the matching line as evidence. A head word the buyer
+      // used (truck, trailer) must still match the unit's type for a feature-only match (a loader's "bucket" is not a bucket truck).
+      const feats = keyDetailFeatures(r.description);
+      const featHit = c => feats.find(x => [...c].some(w => !FEATURE_STOP.has(w) && x.words.has(w)));
+      const typeHits = specific.filter(hit);
+      const featHits = specific.filter(c => !hit(c) && featHit(c));
+      if (specific.length ? typeHits.length + featHits.length === 0 : !generic.some(hit)) continue;
+      if (!typeHits.length && featHits.length && kw.some(c => c.head && !hit(c))) continue;
+      if (featHits.length) feature = featHit(featHits[0]).text;
+      full = typeHits.length + featHits.length === specific.length;
+      score = typeHits.length * 10 + featHits.length * 6 + generic.filter(hit).length;
     }
-    if (wantTrans && trans !== wantTrans) { if (trans === null) transUnknown++; continue; }
-    scored.push({ r, price, year, miles, hours: parseCount(r.hours), score });
+    cand.push({ r, price, year, miles, hours: parseCount(r.hours), score, feature, full, trans: transmissionKind(r.transmission),
+      out: limitedOut(f, price, year, miles) });
   }
+  // B7.3: when the buyer combined requirements ("tractor with a loader", "service truck with a crane"), only units meeting every
+  // one are counted, if any exist; otherwise the closest partial matches are shown and flagged as partial.
+  const anyFull = cand.some(x => x.full);
+  const pool = anyFull ? cand.filter(x => x.full) : cand;
+  const partial = specific.length > 1 && !anyFull && pool.length > 0;
+  let transUnknown = 0;
+  const transOk = x => !wantTrans || x.trans === wantTrans;
+  for (const x of pool) if (wantTrans && x.trans === null && !x.out) transUnknown++;
+  const scored = pool.filter(x => transOk(x) && !x.out);
+  const withoutLimits = pool.filter(transOk).length;
+  const limited = !!(f.price_min || f.price_max || f.year_min || f.year_max || f.mileage_max);
+  const featureOnly = scored.filter(x => x.feature && x.score < 10).length;
+  const tractorKinds = { highway: scored.filter(x => isHighwayRow(x.r)).length, farm_or_lawn: scored.filter(x => isFarmRow(x.r)).length };
   // B7.2: sort (default lowest price). Units without the sort value go last, never guessed.
   const nz = (v, dir) => (v === null || v === undefined ? Infinity : dir * v);
   const SORTS = { price_low: x => x.price, price_high: x => -x.price, newest: x => nz(x.year, -1), lowest_miles: x => nz(x.miles, 1),
@@ -338,15 +411,22 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
   const key = SORTS[f.sort] || SORTS.price_low;
   scored.sort((a, b) => (b.score - a.score) || (key(a) - key(b)) || (a.price - b.price) || String(a.r.stock).localeCompare(String(b.r.stock)));
   const start = (page - 1) * SEARCH_RESULTS;
-  const results = scored.slice(start, start + SEARCH_RESULTS).map(({ r, price, year, miles }) => {
+  const results = scored.slice(start, start + SEARCH_RESULTS).map(({ r, price, year, miles, feature }) => {
     const o = { stock: r.stock, year, make: r.make || undefined, model: r.model || undefined,
       type: r.subcategory || undefined, body: r.trim && r.trim !== r.subcategory ? r.trim : undefined, price, miles: miles === null ? undefined : miles,
       hours: parseCount(r.hours) === null ? undefined : parseCount(r.hours), transmission: transmissionKind(r.transmission) || undefined,
-      seller: r.dealer || undefined, loc: [r.public_city, r.public_state].filter(Boolean).join(', ') || undefined };
+      seller: r.dealer || undefined, loc: [r.public_city, r.public_state].filter(Boolean).join(', ') || undefined,
+      matched_feature: feature || undefined };
     for (const k of Object.keys(o)) if (o[k] === undefined || o[k] === null) delete o[k];
     return o;
   });
-  const out = { filters: f, total_matches: scored.length, page, shown: results.length, has_more: start + results.length < scored.length, results };
+  const out = { filters: f, total_matches: scored.length, page, shown: results.length, has_more: start + results.length < scored.length, results,
+    search_scope: SEARCH_SCOPE };
+  if (featureOnly) out.matched_by_feature_line = featureOnly;   // of total_matches, found only in an installed Key Details line
+  if (limited && !scored.length) out.matches_without_price_year_mileage_limits = withoutLimits;
+  if (sense === 'ambiguous' && scored.length) out.tractor_kinds = tractorKinds;
+  if (partial) out.partial_match = true;   // no listing meets every requirement; these meet some of them
+  if (sense === 'highway' || sense === 'farm') out.tractor_sense = sense;
   if (wantTrans) out.transmission_not_stated = transUnknown;   // matched everything else but the listing does not state it
   // B7.2: nothing matched → the listed type names, so Torque Talk can search again with the marketplace's own words.
   if (!scored.length && (f.keyword || f.category)) out.listed_types = typesOf(allRowsCache);
@@ -379,6 +459,6 @@ async function livePhones(cfg, fetchImpl, budget) {
   return s;
 }
 
-module.exports = { PUBLIC_DATA_TIMEOUT_MS, WALK_TEXT_MAX, PUBLIC_CONTRACT, LISTING_COLUMNS, SEARCH_COLUMNS, STOCK_RE, DESCRIPTION_MAX, getListing, searchInventory, keywordConcepts, USE_BODIES, walkaroundOf,
+module.exports = { keyDetailFeatures, tractorSense, SEARCH_READ_COLUMNS, PUBLIC_DATA_TIMEOUT_MS, WALK_TEXT_MAX, PUBLIC_CONTRACT, LISTING_COLUMNS, SEARCH_COLUMNS, STOCK_RE, DESCRIPTION_MAX, getListing, searchInventory, keywordConcepts, USE_BODIES, walkaroundOf,
   sellerLive, livePhones, makeMatches, SEARCH_RESULTS, transmissionKind, TERM_GROUPS,
   cleanFilters, parsePrice, parseCount, PublicDataError };

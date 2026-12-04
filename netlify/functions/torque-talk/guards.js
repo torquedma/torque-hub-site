@@ -17,6 +17,7 @@ const REPLIES = {
   fallback: "Sorry, I can't answer that right now. The listing details on this page are the best source, or use the Call button to reach the seller.",
   limit: 'Torque Talk has reached its limit for now. Please try again later, or use the Call button on this page.',
   unavailable: 'Torque Talk is unavailable right now. Please use the Call button on this page.',
+  slow: "That one took me longer to work through than I can take on a single answer. Ask me one thing at a time, starting with the most important, and I'll take them in order.",
   incomplete: 'My answer ran longer than I can show here. Please ask again a little more specifically, for example with a budget or the body type you need.',
 };
 
@@ -50,6 +51,12 @@ function hasCard(text) {
 }
 
 // Returns { ok: true, text } or { ok: false, kind, reply } — a not-ok input is never sent to the provider.
+const FINANCE_WORD_RE = /\b(financ\w*|loans?|lend\w*|credit|payments?|pay|rates?|apr|interest|approv\w*|qualif\w*|down|monthly|terms?|owe)\b|%/i;
+function otherPart(text) {
+  return text.split(/[.?!;\n]+|,\s*(?=(?:and|but|also|plus)\b)|\b(?:and|but|also|plus)\b/i)
+    .some(c => !FINANCE_WORD_RE.test(c) && (c.match(/[A-Za-z0-9]+/g) || []).length >= 3);
+}
+
 function inputGuard(raw, maxChars) {
   if (typeof raw !== 'string') return { ok: false, kind: 'empty', reply: REPLIES.empty };
   const text = raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
@@ -57,7 +64,13 @@ function inputGuard(raw, maxChars) {
   if (text.length > maxChars) return { ok: false, kind: 'too_long', reply: REPLIES.tooLong };
   if (SSN_RE.test(text) || hasCard(text) || BANK_RE.test(text)) return { ok: false, kind: 'sensitive', reply: REPLIES.sensitive };
   if (EMAIL_RE.test(text) || PHONE_RE.test(text)) return { ok: false, kind: 'contact', reply: REPLIES.contact };
-  if (FINANCE_QUOTE_RE.test(text)) return { ok: false, kind: 'finance', reply: REPLIES.finance };
+  if (FINANCE_QUOTE_RE.test(text)) {
+    // B7.3 (Chief 1, G1): a message that ALSO asks something unrelated to financing ("you got a Deere 210? what would my
+    // payment be?") goes to the model with a note to decline the financing part; the output finance checks are unchanged.
+    // A message that is only about financing still gets the fixed reply.
+    if (otherPart(text)) return { ok: true, text, financeAsked: true };
+    return { ok: false, kind: 'finance', reply: REPLIES.finance };
+  }
   return { ok: true, text };
 }
 
@@ -86,7 +99,7 @@ const ALLOWED_URL_RE = /^https:\/\/hub\.torquedma\.com(\/|$)/i;
 const STOCK_IN_TEXT_RE = /\b[A-Z]{2,4}-[A-Z0-9]{3,12}\b/g;
 // Buyer-stated money figures: "$20,000", "$20k", "20k", "20 thousand", "20,000", "20,000 dollars". A comma-grouped number
 // followed by a unit word (miles, hours, pounds...) is not money.
-const BUYER_MONEY_RE = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?\s?(k\b|K\b|thousand)?|\b(\d{1,3}(?:,\d{3})+|\d+)\s?(k\b|K\b|thousand\b)|\b(\d{1,3}(?:,\d{3})+)\b(?!\s?(?:mi\b|miles|hours|hrs|lbs|pounds|gvw|gvwr|kg|feet|ft))/g;
+const BUYER_MONEY_RE = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?\s?(k\b|K\b|thousand|grand\b)?|\b(\d{1,3}(?:,\d{3})+|\d+)\s?(k\b|K\b|thousand\b|grand\b)|\b(\d{1,3}(?:,\d{3})+)\b(?!\s?(?:mi\b|miles|hours|hrs|lbs|pounds|gvw|gvwr|kg|feet|ft))/g;
 const MAX_BUYER_FIGURES = 12;
 // B6 (Chief 1 price-provenance check): a buyer's figure may be restated only as their budget or limit, never as a unit's price.
 // It counts as a budget mention only when budget language sits right next to it (before or after); otherwise the figure is
@@ -101,7 +114,7 @@ function scaled(num, unit, dec) {
   const v = Number(String(num).replace(/,/g, '') + (dec ? '.' + dec : ''));
   if (!unit) return v;
   const u = unit.toLowerCase();
-  if (u === 'k' || u === 'thousand') return v * 1000;
+  if (u === 'k' || u === 'thousand' || u === 'grand') return v * 1000;   // B7.3: buyer slang such as 15 grand
   if (u === 'm' || u === 'million') return v * 1e6;
   return v;
 }

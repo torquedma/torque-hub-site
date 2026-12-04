@@ -105,13 +105,13 @@ const last = w => w.logs[w.logs.length - 1];
 const settleOf = w => w.rpc.filter(x => x.f === 'settle');
 const SEARCH = (id = 'c1') => toolCall('search_inventory', Object.assign({}, NULLS, { keyword: 'dump' }), id);
 
-test('B41-T1 budget arithmetic: 50 s application deadline + bounded settlement fits Netlify\'s 60 s synchronous limit', () => {
-  assert.equal(TURN_DEADLINE_MS, 50000); assert.equal(MIN_PROVIDER_MS, 8000);
+test('B41-T1 budget arithmetic (B7.3: 20 s application deadline + bounded settlement fits the observed 30 s synchronous limit)', () => {
+  assert.equal(TURN_DEADLINE_MS, 20000); assert.equal(MIN_PROVIDER_MS, 5000);
   assert.equal(publicData.PUBLIC_DATA_TIMEOUT_MS, 8000);
   const pc = ledgerMod.buildPoolConfig(CFG);
   assert.equal(pc.connectionTimeoutMillis, 3000); assert.equal(pc.query_timeout, 4000);
   assert.equal(pc.connectionString, undefined); assert.equal(pc.ssl.rejectUnauthorized, true);
-  assert.ok(TURN_DEADLINE_MS + ledgerMod.LEDGER_CONNECT_TIMEOUT_MS + ledgerMod.LEDGER_QUERY_TIMEOUT_MS <= 57000, 'settlement ends ≥ 3 s before 60 s');
+  assert.ok(TURN_DEADLINE_MS + ledgerMod.LEDGER_CONNECT_TIMEOUT_MS + ledgerMod.LEDGER_QUERY_TIMEOUT_MS <= 27000, 'settlement ends ≥ 3 s before the 30 s limit');
   // Frozen B4 settings unchanged
   assert.equal(CFG.providerTimeoutMs, 30000); assert.equal(CFG.maxToolCalls, 3); assert.equal(CFG.maxOutputTokens, 6000);
   assert.equal(CFG.maxInputTokens, 24000); assert.equal(CFG.reasoningEffort, 'medium'); assert.equal(turnReserveUsd(CFG), 0.0216);
@@ -139,9 +139,9 @@ test('B41-D2 deadline reached before the first provider call (slow listing): no 
 
 test('B41-D3 deadline between provider calls: no further call, clean fallback (no partial answer), known usage settled', async () => {
   const clock = { t: Date.now() };
-  const w = world(ROWS, [SEARCH(), msg('never shown')], { clock, providerDelay: i => (i === 0 ? 44000 : 0) });
+  const w = world(ROWS, [SEARCH(), msg('never shown')], { clock, providerDelay: i => (i === 0 ? 16000 : 0) });   // B7.3: 4 s left < 5 s minimum
   const r = await w.handler(ev({ stock: 'P-1', message: 'Any dump trucks?' }));
-  assert.equal(r.statusCode, 200); assert.equal(J(r).reply, REPLIES.fallback);
+  assert.equal(r.statusCode, 200); assert.equal(J(r).reply, REPLIES.slow, 'B7.3: a controlled reply, never a dead one');
   assert.equal(w.bodies.length, 1, 'second provider call never started');
   assert.equal(last(w).reason, 'deadline'); assert.equal(last(w).outcome, 'fallback');
   const s = settleOf(w); assert.equal(s.length, 1); assert.equal(s[0].params[1], true, 'call 1 usage is known and settled');
@@ -154,7 +154,7 @@ test('B41-D4 deadline during a provider call: aborted at the turn budget, not th
   const r = await w.handler(ev({ stock: 'P-1', message: 'What engine?' }));
   const took = Date.now() - t;
   assert.ok(took < 3000, `aborted by the budget (${took} ms), not after 30 s`);
-  assert.equal(r.statusCode, 200); assert.equal(J(r).reply, REPLIES.fallback);
+  assert.equal(r.statusCode, 200); assert.equal(J(r).reply, REPLIES.slow);
   assert.deepEqual(w.aborts, ['provider']); assert.equal(last(w).reason, 'provider_timeout');
   const s = settleOf(w); assert.equal(s.length, 1);
   assert.equal(s[0].params[1], false, 'usage unknown → the database keeps the full reservation'); assert.equal(s[0].params[4], null);
@@ -200,13 +200,14 @@ test('B41-D7 settlement failure: the answer is still delivered, nothing is relea
 test('B41-D8 provider calls are capped at the time left (never the full 30 s late in a turn)', async () => {
   const clock = { t: Date.now() };
   const seen = []; const orig = global.setTimeout;
-  const w = world(ROWS, [SEARCH(), msg('ok')], { clock, providerDelay: i => (i === 0 ? 30000 : 0) });
+  const w = world(ROWS, [SEARCH(), msg('ok')], { clock, providerDelay: i => (i === 0 ? 8000 : 0) });
   global.setTimeout = (fn, ms) => { seen.push(ms); return orig(fn, 0x7fffffff > ms ? ms : 1); };
   let r;
   try { r = await w.handler(ev({ stock: 'P-1', message: 'Any dump trucks?' })); } finally { global.setTimeout = orig; }
   assert.equal(J(r).reply, 'ok');
-  // call 1 at t≈0 → 30 s (per-call limit); search read → 8 s; call 2 at t≈30 s → 20 s left (the turn budget), not 30 s
-  assert.deepEqual(seen.filter(ms => ms >= 1000), [8000, 30000, 8000, 20000]);
+  // B7.3: listing read → 8 s; call 1 at t≈0 → 20 s (the turn budget, not the 30 s per-call limit); search read → 8 s;
+  // call 2 at t≈8 s → 12 s left
+  assert.deepEqual(seen.filter(ms => ms >= 1000), [8000, 20000, 8000, 12000]);
 });
 
 test('B41-W1 Walkaround text cap 2,000: the 1,547-character live passage is sent whole; longer is capped', () => {
@@ -214,4 +215,30 @@ test('B41-W1 Walkaround text cap 2,000: the 1,547-character live passage is sent
   assert.equal(publicData.walkaroundOf({ torque_take: [live] }).torque_take[0], live);
   assert.equal(publicData.walkaroundOf({ decision_factors: { makes_it_a_yes: ['z'.repeat(2500)] } }).buyer_checklist[0].length, 2000);
   assert.equal(publicData.WALK_TEXT_MAX, 2000);
+});
+
+// ---------- B7.3 (Chief 1): D3 response reliability and G1 mixed finance questions ----------
+test('B73-D3 with little time left the next call has tools off (the model answers from what it has); within the 30 s limit', async () => {
+  const { TOOLS_OFF_MS } = require('../torque-talk/index.js');
+  assert.equal(TOOLS_OFF_MS, 9000);
+  const clock = { t: Date.now() };
+  const w = world(ROWS, [SEARCH(), msg('Two dump trucks fit.')], { clock, providerDelay: i => (i === 0 ? 12000 : 0) });
+  const r = await w.handler(ev({ stock: 'P-1', message: 'Any dump trucks?' }));
+  assert.equal(J(r).reply, 'Two dump trucks fit.');
+  assert.ok(w.bodies[0].tools.length > 0, 'first call may use tools');
+  assert.deepEqual(w.bodies[1].tools, [], '8 s left < 9 s: tools off, answer now');
+  assert.equal(last(w).outcome, 'ok');
+});
+
+test('B73-G1 a message mixing financing with an inventory question reaches the model with a decline-the-finance note', async () => {
+  const w = world(ROWS, [msg('I can\'t give payment figures; use Get Pre-Approved. Yes, there is a dump truck.')]);
+  const r = await w.handler(ev({ stock: 'P-1', message: 'you got a dump truck? and what would my payment be with 10% down' }));
+  assert.equal(w.bodies.length, 1, 'answered by the model, not the fixed reply');
+  const notes = w.bodies[0].input.filter(i => i.role === 'developer');
+  assert.equal(notes.length, 1); assert.match(notes[0].content, /can't give rates, payments or approval answers.*Get Pre-Approved.*answer the rest/);
+  assert.match(J(r).reply, /Get Pre-Approved/);
+  // A message that is only about financing still gets the fixed reply, with no model call.
+  const w2 = world(ROWS, [msg('never')]);
+  const r2 = await w2.handler(ev({ stock: 'P-1', message: 'what would my monthly payment be on this?' }));
+  assert.equal(J(r2).reply, REPLIES.finance); assert.equal(w2.bodies.length, 0);
 });

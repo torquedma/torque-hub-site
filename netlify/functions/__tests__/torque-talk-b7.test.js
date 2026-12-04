@@ -111,7 +111,7 @@ test('B7-K2 instructions carry the approved standards (Business, Finance educati
   assert.match(s, /get_seller returns a seller's approved profile/); assert.match(s, /get_buying_guide returns Torque Hub's category guide/);
   assert.match(s, /search_inventory for anything about what is available \(by need or use, type or subtype, make or model, seller, budget, year, miles, transmission; sort by price, newest, lowest miles or hours; page 2, 3 for more\)/);
   assert.doesNotMatch(s, /avoid the words worth, value and appraisal/, 'B7: vocabulary restriction removed');
-  assert.ok(Buffer.byteLength(s) < 13000, String(Buffer.byteLength(s)));
+  assert.ok(Buffer.byteLength(s) < 14000, String(Buffer.byteLength(s)));
 });
 
 test('B7-K3 buying guides map live inventory types; uncovered types say so (never extended)', () => {
