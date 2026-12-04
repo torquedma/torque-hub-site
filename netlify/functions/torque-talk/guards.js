@@ -2,7 +2,8 @@
 // Input and output guards. Input: sensitive numbers and contact details never leave the server (fixed replies).
 // Output (B6): every dollar figure must be a figure the buyer stated in this conversation (a budget or limit), the current
 // live price of a unit verified this turn, or the exact difference between two such figures ("$4,000 less", "$9,500 under
-// your budget") — and a figure in the same sentence or line as a stock number must be that unit's own price, or a difference
+// your budget"), or (B7.4) the exact total of two or three verified prices and that total's difference from a buyer figure
+// — and a figure in the same sentence or line as a stock number must be that unit's own price, or a difference
 // involving that unit's price (or the buyer's figure). Every stock number in a reply must be a live unit verified this turn. No phone,
 // email, foreign URL, finance terms, valuation language or internal names. A failed output check is replaced by a plain
 // fallback (never shown raw).
@@ -17,7 +18,8 @@ const REPLIES = {
   fallback: "Sorry, I can't answer that right now. The listing details on this page are the best source, or use the Call button to reach the seller.",
   limit: 'Torque Talk has reached its limit for now. Please try again later, or use the Call button on this page.',
   unavailable: 'Torque Talk is unavailable right now. Please use the Call button on this page.',
-  slow: "That one took me longer to work through than I can take on a single answer. Ask me one thing at a time, starting with the most important, and I'll take them in order.",
+  // B7.4 (Chief 1): the deadline reply no longer assumes the buyer asked several things at once (N3-5 was one question).
+  slow: "I ran out of time working that one through, sorry. Ask me again and I'll keep it short, or point me at the one unit or the one job you want me to focus on first.",
   incomplete: 'My answer ran longer than I can show here. Please ask again a little more specifically, for example with a budget or the body type you need.',
 };
 
@@ -40,7 +42,7 @@ const PHONE_RE = /(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/;
 // Questions about financing in general ("do you offer financing?", "how does it work?") go to Torque Talk, which explains the
 // approved connector education. Valuation questions are no longer intercepted: Torque Talk declines appraisals itself and
 // the output check still refuses a value claim.
-const FINANCE_QUOTE_RE = /\b(apr|interest rates?|(finance|financing|loan|lending) rates?|what (rate|rates)|monthly payments?|my payments?|payments? (be|would|will)|per month|a month\b.*\b(pay|cost)|down payment|credit (score|check)|(bad|poor|no|good|fair) credit|(get|be|am i|i'm|i am) (pre-?)?approved|approval (odds|chances)|chances of (approval|getting approved)|pre-?qualif\w*|qualify|loan terms?|how much (would|will|do) i (pay|owe))\b/i;
+const FINANCE_QUOTE_RE = /\b(apr|interest rates?|(finance|financing|loan|lending) rates?|what (rate|rates)|monthly payments?|my payments?|payments? (be|would|will)|per month|a month\b.*\b(pay|cost)|down payment|credit (score|check)|(bad|poor|no|good|fair) credit|(get|be|am i|i'm|i am) (pre-?)?approved|approval (odds|chances)|chances of (approval|getting approved)|pre-?qualif\w*|qualify|loan terms?|how much (would|will|do) i (pay|owe)|payments? (would |will )?looks? like|payments? (on|for) (the|a|an|that|this|it|my|\$|\d[\d,.]*k?)|what(?:'?s| is| would(?: be)?) (?:the|a|my) (?:monthly )?payment)\b/i;   // B7.4: "what would a payment look like on the extra 12k"
 
 const OUTPUT_MAX = 1600;   // B7: room for 5 recommended units with reasons (was 1,200)
 function hasPhone(text) { return PHONE_ALL_RE.test(text) && (PHONE_ALL_RE.lastIndex = 0, true); }
@@ -87,6 +89,25 @@ const OUT_FINANCE_RE = /\b(apr|interest rates? (of|at|around|from|is|are)|monthl
 // B7: refuses value CLAIMS only. Torque Talk may say it does not appraise ("I can't appraise equipment") and may discuss whether
 // a unit suits the buyer; it may not put a value, appraisal, resale or trade-in figure or judgment on equipment.
 const OUT_VALUE_RE = /\b((is|are|it's|it is|that's|that is) worth (about|around|roughly|at least|over|under|more|less|every)\b|worth (about |around |roughly |at least |over |under )?\$|valued at|apprais(ed|es) (at|for)|appraisal (of|at|comes)|(market|resale|fair market|fair|trade[- ]?in) (value|price) (is|of|would|will|around|about|should|for)|(would|could|will|should) (fetch|bring) |(below|above|under|over|at) (market|fair market|resale|retail) value|holds? (up )?its value|resale value holds|an appraisal would|a (good|great|fair|bad) (deal|price) (at|for)\b)/i;
+// B7.4 (Chief 1, item 4): a sentence in which Torque Talk itself DECLINES to give a payment, rate or approval answer ("I can't tell
+// you what the monthly payment would be") is not a financing claim. B7.3 sends the model a note to decline in exactly those words,
+// and the check then refused the decline itself (reproduced offline). A clause is exempt only when the speaker's own refusal comes
+// before the financing phrase in the same clause and the clause contains no digit at all (so no figure, rate or percentage can
+// ride along). Clauses are split at sentence ends and at but / however / though, so "I can't promise that, but you'll be approved"
+// is still refused. Rates and percentages (PCT_RATE_RE) are never exempt.
+const SELF_DECLINE_RE = /\b(i|i'm|i am|torque talk)\s+(can't|cannot|can not|won't|will not|don't|do not|am not able to|'m not able to|not able to|am unable to|'m unable to|unable to|have no way to)\b/i;
+function financeClaim(text) {
+  if (PCT_RATE_RE.test(text)) return true;
+  if (!OUT_FINANCE_RE.test(text)) return false;
+  const clauses = text.replace(/[\u2019]/g, "'").split(/(?<=[.!?;:])\s+|\n+|,?\s+(?=(?:but|however|though|although|yet)\b)/i);
+  return clauses.some(c => {
+    const m = OUT_FINANCE_RE.exec(c);
+    if (!m) return false;
+    const d = SELF_DECLINE_RE.exec(c);
+    const declined = d && d.index < m.index && !/\d/.test(c);
+    return !declined;
+  });
+}
 const PCT_RATE_RE = /\$[\d,]+\s?down\b|\d+(\.\d+)?\s?%\s?(apr|interest|rate|financing)|\b(rates?|apr|interest)\b[^\n]{0,30}?\d+(\.\d+)?\s?%/i;
 const PHONE_ALL_RE = /(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g;
 const phoneDigits = p => String(p).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
@@ -154,12 +175,17 @@ function outputGuard(text, grounded, buyer = new Set(), maxLen = OUTPUT_MAX, all
   if (OUT_BANNED_RE.test(text)) return { ok: false, why: 'banned_term' };
   if (/\b(your|ur)\s+(full\s+)?(phone|number|cell|email|e-mail|name|address|contact|zip)\b/i.test(text)) return { ok: false, why: 'contact_request' };
   for (const u of text.match(URL_RE) || []) if (!ALLOWED_URL_RE.test(u)) return { ok: false, why: 'url' };
-  if (OUT_FINANCE_RE.test(text) || PCT_RATE_RE.test(text)) return { ok: false, why: 'finance_claim' };   // revisable (after every non-revisable check)
+  if (financeClaim(text)) return { ok: false, why: 'finance_claim' };   // revisable (after every non-revisable check)
   if (OUT_VALUE_RE.test(text)) return { ok: false, why: 'valuation_claim' };   // revisable
   for (const s of stocksIn(text)) if (!grounded.has(s)) return { ok: false, why: 'unverified_unit' };
   const prices = new Set(grounded.values());
   const diffs = (base, others) => { const d = new Set(); for (const a of base) for (const b of others) if (a !== b) d.add(Math.abs(a - b)); return d; };
   const allFigures = [...prices, ...buyer];
+  // B7.4 (Chief 1, item 4): verified inventory arithmetic. A bundle total (two or three listed prices verified this turn) and the
+  // exact difference between such a total and the buyer's own figure ("$42,400 together, $12,400 over your $30,000 budget") are
+  // supported figures. Beside stock numbers, the total must be of the units named in that sentence.
+  let allT = null;
+  const allTotals = () => (allT || (allT = totals([...prices])));
   const mentions = [];
   for (const m of text.matchAll(DOLLAR_RE)) mentions.push({ i: m.index, len: m[0].length, v: Math.round(scaled(m[1], m[3], m[2]) * 100) / 100 });
   for (const m of text.matchAll(DOLLAR_WORDS_RE)) mentions.push({ i: m.index, len: m[0].length, v: Math.round(scaled(m[1], m[3], m[2]) * 100) / 100 });
@@ -168,14 +194,27 @@ function outputGuard(text, grounded, buyer = new Set(), maxLen = OUTPUT_MAX, all
     const near = stocksIn(segmentAt(text, i));
     if (near.length) {
       const own = near.map(s => grounded.get(s));
-      if (!own.includes(v) && !diffs(own, allFigures).has(v)) {
+      const ownTotals = totals(own);
+      if (!own.includes(v) && !diffs(own, allFigures).has(v) && !ownTotals.has(v) && !diffs(ownTotals, buyer).has(v)) {
         return { ok: false, why: 'dollar_mismatch', cls: priceClass(v, buyer, prices, allFigures, diffs, true) };  // beside the wrong unit
       }
-    } else if (!prices.has(v) && !diffs(allFigures, allFigures).has(v)) {
+    } else if (!prices.has(v) && !diffs(allFigures, allFigures).has(v) && !allTotals().has(v) && !diffs(allTotals(), buyer).has(v)) {
       return { ok: false, why: 'dollar', cls: priceClass(v, buyer, prices, allFigures, diffs, false) };              // not a supported figure
     }
   }
   return { ok: true };
+}
+
+// Sums of two or three distinct entries of a list of verified prices (bounded: at most MAX_TOTAL_INPUTS prices are combined).
+const MAX_TOTAL_INPUTS = 60;
+function totals(list) {
+  const a = list.filter(v => typeof v === 'number' && Number.isFinite(v)).slice(0, MAX_TOTAL_INPUTS);
+  const t = new Set();
+  for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
+    t.add(Math.round((a[i] + a[j]) * 100) / 100);
+    for (let k = j + 1; k < a.length; k++) t.add(Math.round((a[i] + a[j] + a[k]) * 100) / 100);
+  }
+  return t;
 }
 
 // B6.1 (Chief 1 item B): a FIXED diagnostic class for a refused dollar figure. The figure itself is never logged (it could be
@@ -193,4 +232,4 @@ function priceClass(v, buyer, prices, allFigures, diffs, nearStock) {
 }
 const GUARD_CLASSES = ['buyer_figure_as_price', 'wrong_unit_price', 'rounded_or_estimate', 'unsupported_amount'];
 
-module.exports = { REPLIES, inputGuard, outputGuard, buyerFigures, stocksIn, luhn, GUARD_CLASSES, hasPhone, OUTPUT_MAX };
+module.exports = { financeClaim, totals, REPLIES, inputGuard, outputGuard, buyerFigures, stocksIn, luhn, GUARD_CLASSES, hasPhone, OUTPUT_MAX };

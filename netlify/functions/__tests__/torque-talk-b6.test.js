@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { makeHandler, instructionsFor } = require('../torque-talk/index.js');
+const { makeHandler, instructionsFor, MISSED_PREFIX } = require('../torque-talk/index.js');
 const { TOOLS } = require('../torque-talk/provider.js');
 const ledgerMod = require('../torque-talk/ledger.js');
 const { loadConfig, perCallWorstUsd, turnReserveUsd } = require('../torque-talk/config.js');
@@ -194,11 +194,16 @@ test('B6-H1 a blocked answer never enters the conversation: the next turn chains
   const next = await c.turn('Okay. How many miles on the F-450?', [say('MPX-4FT7999 shows 130,124 miles in its listing.', 'r3')]);
   assert.equal(next.w.bodies[0].previous_response_id, 'r1b', 'chain resumes from the last delivered answer');
   assert.ok(!c.history.some(t => t.text === REPLIES.fallback), 'widget history holds no fallback text');
-  // Provider failure and incomplete answers behave the same way.
+  // B7.4 (item 3): an incomplete answer (out of room) records the buyer's message and the notice, never the partial text, and
+  // does not advance the chain; the next turn chains to the last good answer and resends the unanswered message first.
   const inc = await c.turn('List everything.', [Object.assign(say('partial', 'r4'), { status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } })]);
-  assert.deepEqual(inc.r.turns, []);
+  assert.deepEqual(inc.r.turns.map(t => t.text), ['List everything.', REPLIES.incomplete]);
+  assert.equal(JSON.parse(inc.r.turns[1].ctx).r, 'r3'); assert.equal(JSON.parse(inc.r.turns[1].ctx).m, 1);
   const after = await c.turn('Just the cheapest one, then.', [say('MPX-4FT7999 at $10,500.', 'r5')]);
   assert.equal(after.w.bodies[0].previous_response_id, 'r3');
+  const inp = after.w.bodies[0].input.filter(i => i.role === 'user').map(i => i.content);
+  assert.deepEqual(inp, [MISSED_PREFIX + 'List everything.', 'Just the cheapest one, then.']);
+  assert.ok(!c.history.some(t => t.text === 'partial'), 'the partial text is never recorded');
 });
 
 test('B6-H2 error recovery: guarded input (contact details, financing) costs nothing and does not break the conversation', async () => {
@@ -291,13 +296,14 @@ test('B6-V1 instructions: every call — first, chained across turns, and chaine
 
 test('B6-V2 accounting: the chained bound counts carried context (provider-reported) plus new items; instruction growth after a deploy is added', async () => {
   const c = conversation();
-  const t1 = await c.turn('Hi', [say('Hello.', 'w1', 20000, 400)]);
+  // B7.4: anchors re-banded below CHAIN_RESTART_TOKENS (14,000), which now also restarts a chain grown past it.
+  const t1 = await c.turn('Hi', [say('Hello.', 'w1', 12000, 400)]);
   const ctx = JSON.parse(t1.r.turns[1].ctx);
   const overhead = Buffer.byteLength(instructionsFor('DBT-7992')) + Buffer.byteLength(JSON.stringify(TOOLS)) + 256;
-  assert.equal(ctx.a, 20400, 'anchor = provider-reported input + output of the answering call');
+  assert.equal(ctx.a, 12400, 'anchor = provider-reported input + output of the answering call');
   assert.equal(ctx.o, overhead, 'instructions + tool schemas size recorded');
-  // Same deploy: 20,400 + question bytes fits 24,000 → chains.
-  const t2 = await c.turn('Which is cheapest?', [say('MPX-4FT7999 at $10,500.', 'w2', 20900, 100)]);
+  // Same deploy: 12,400 + question bytes fits 14,000 → chains.
+  const t2 = await c.turn('Which is cheapest?', [say('MPX-4FT7999 at $10,500.', 'w2', 12900, 100)]);
   assert.equal(t2.meta.chain, 'continued');
   // Simulated deploy that grew the instructions by 5,000 bytes since the answer: the same chain no longer fits → restart.
   const secret = ENV.TORQUE_TALK_TURN_SECRET; const h = c.history.slice();
@@ -306,7 +312,7 @@ test('B6-V2 accounting: the chained bound counts carried context (provider-repor
   h[h.length - 1] = Object.assign({}, last, { ctx: grown, sig: turnsMod.signTurn(secret, conv, h.length - 1, 'assistant', last.text, grown) });
   const w = world(c.rows, [say('ok', 'w3')]);
   await w.handler(ev({ stock: 'DBT-7992', message: 'And miles?', token: c.token, history: h }));
-  assert.equal(w.bodies[0].previous_response_id, undefined, '21,000 + 5,000 growth exceeds 24,000 → fresh bounded chain');
+  assert.equal(w.bodies[0].previous_response_id, undefined, '13,000 + 5,000 growth exceeds 14,000 → fresh bounded chain');
   assert.equal(w.logs[w.logs.length - 1].chain, 'restarted');
 });
 

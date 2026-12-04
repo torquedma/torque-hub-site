@@ -99,7 +99,12 @@ test('B3-S1 incomplete (max_output_tokens) final answer: partial text NEVER show
   const m = metaOf(w);
   assert.equal(m.status, 'incomplete'); assert.equal(m.incomplete_reason, 'max_output_tokens'); assert.equal(m.reasoning_tok, 410);
   assert.equal(m.reason, 'incomplete_max_output_tokens');
-  assert.deepEqual(r.turns, [], 'B6: an incomplete turn never enters the conversation (neither the notice nor the partial text)');
+  // B7.4 (item 3): the partial text never enters the conversation; the buyer's message and the notice they saw do, marked as
+  // unanswered (m: 1), so what the buyer said is resent with their next message. No chain existed yet (r: null).
+  assert.equal(r.turns.length, 2);
+  assert.deepEqual(r.turns.map(t => [t.role, t.text]), [['user', 'Can you recommend some starter landscape trucks?'], ['assistant', REPLIES.incomplete]]);
+  assert.ok(!r.turns.some(t => /FDT-110|D-1/.test(t.text)), 'partial text never recorded');
+  const cx = JSON.parse(r.turns[1].ctx); assert.equal(cx.r, null); assert.equal(cx.m, 1);
 });
 
 test('B3-S2 incomplete response carrying a tool call: the (possibly cut) call is never executed', async () => {

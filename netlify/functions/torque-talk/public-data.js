@@ -16,7 +16,7 @@ const LISTING_COLUMNS = ['stock', 'year', 'make', 'model', 'trim', 'price', 'dea
   'engine', 'horsepower', 'hours', 'fuel', 'condition', 'transmission', 'drivetrain', 'description', 'sold', 'listing_state',
   'public_city', 'public_state', 'buyer_intelligence', 'cta_phone'];
 const SEARCH_COLUMNS = ['stock', 'year', 'make', 'model', 'trim', 'price', 'dealer', 'category', 'subcategory', 'mileage', 'hours', 'sold',
-  'listing_state', 'public_city', 'public_state', 'cta_phone', 'transmission'];
+  'listing_state', 'public_city', 'public_state', 'cta_phone', 'transmission', 'horsepower'];   // B7.4: horsepower (public column) for the horsepower sort
 
 const STOCK_RE = /^[A-Za-z0-9][A-Za-z0-9-]{1,23}$/;
 const TEXT_FILTER_RE = /^[A-Za-z0-9 &/-]{1,40}$/;
@@ -33,6 +33,7 @@ const SEARCH_PAGE = 1000;             // PostgREST page size; pages are read unt
 const SEARCH_MAX_PAGES = 20;          // safety stop only (20,000 rows); hitting it is an error, never a silent truncation
 const SEARCH_RESULTS = 5;             // per page (B7: pages of 5, so a buyer can ask for more without a wall of units)
 const SEARCH_MAX_PAGE = 10;
+const LISTED_TYPES_MAX = 50;          // B7.4: most-listed type names only (all 106 were sent, about 1.6 KB, on every empty search)
 
 // Strict shared price parser (A1). Accepts exactly the public formats in use: "26950", "$26950", "$26,950" (comma groups of 3),
 // optionally with ".dd" cents, or a JSON number. Anything else (blank, "Call", "26,95", "$1,2345", negative, zero) → null.
@@ -130,10 +131,51 @@ async function getListing(cfg, fetchImpl, stock, budget) {
   return { status: 'live', facts: toFacts(rows[0]) };
 }
 
+const SORT_NAMES = ['price_low', 'price_high', 'newest', 'lowest_miles', 'lowest_hours', 'highest_gvwr', 'highest_horsepower'];
+// B7.4 (Chief 1, item 5): comparative ranking by capacity or power, from published values only. GVWR comes from the Key Details
+// "GVWR" line ("- GVWR: 14,000 lb", "14K", "14000 lbs"); horsepower from the public horsepower column ("92 HP") or a Key Details
+// "Horsepower"/"Engine Horsepower" line (never PTO horsepower). A unit that does not state the value sorts last and is counted
+// in sort_value_not_stated; nothing is estimated.
+const GVWR_LABEL_RE = /^(gvwr|gvw rating|gross vehicle weight rating)$/i;
+const HP_LABEL_RE = /^(horsepower|engine horsepower|hp|engine hp)$/i;
+function keyDetailLines(description) {
+  const d = String(description || '');
+  const at = d.indexOf('Key Details');
+  if (at < 0) return [];
+  const out = [];
+  for (const line of d.slice(at + 'Key Details'.length).split(/\n\s*\n/)[0].split('\n')) {
+    const m = /^\s*-\s*([^:\n]{1,40}):\s*(.+?)\s*$/.exec(line);
+    if (m) out.push({ label: m[1].trim(), value: m[2].trim() });
+  }
+  return out;
+}
+function poundsOf(v) {
+  const m = /^(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k\b|K\b)?\s*(lb|lbs|pounds)?\b/.exec(String(v || '').trim());
+  if (!m) return null;
+  const n = Number(m[1].replace(/,/g, '')) * (m[2] ? 1000 : 1);
+  return Number.isFinite(n) && n >= 500 && n <= 200000 ? Math.round(n) : null;
+}
+function hpOf(v) {
+  const m = /^(\d{1,4}(?:\.\d+)?)\s*-?\s*(hp|horsepower)\b/i.exec(String(v || '').trim());
+  if (!m) return null;
+  const n = Number(m[1]);
+  return n > 0 && n <= 2000 ? n : null;
+}
+function statedGvwr(description) {
+  const l = keyDetailLines(description).find(x => GVWR_LABEL_RE.test(x.label));
+  return l ? poundsOf(l.value) : null;
+}
+function statedHp(row) {
+  const c = hpOf(row.horsepower);
+  if (c !== null) return c;
+  const l = keyDetailLines(row.description).find(x => HP_LABEL_RE.test(x.label));
+  return l ? hpOf(l.value) : null;
+}
+
 function cleanFilters(f) {
   const out = {};
   if (!f || typeof f !== 'object') return out;
-  if (f && ['price_low', 'price_high', 'newest', 'lowest_miles', 'lowest_hours'].includes(f.sort)) out.sort = f.sort;   // B7.2: fixed list
+  if (f && SORT_NAMES.includes(f.sort)) out.sort = f.sort;   // B7.2: fixed list (B7.4 adds highest_gvwr, highest_horsepower)
   for (const k of ['make', 'category', 'keyword', 'dealer', 'transmission']) {
     if (typeof f[k] === 'string' && TEXT_FILTER_RE.test(f[k].trim())) out[k] = f[k].trim();
   }
@@ -331,22 +373,29 @@ function tractorSense(text) {
 
 async function searchInventory(cfg, fetchImpl, filters, budget) {
   const f = cleanFilters(filters);
-  const kw = f.keyword ? keywordConcepts(f.keyword) : [];
   const lc = v => String(v || '').toLowerCase();
   let prefix = null;
   if (f.dealer) {
     prefix = dealerPrefix(f.dealer);
     if (!prefix) return { filters: f, total_matches: 0, results: [], note: 'dealer_not_found' };
   }
+  const allRowsCache = await allLiveRows(cfg, fetchImpl, budget, SEARCH_READ_COLUMNS);
+  const kw = f.keyword ? keywordConcepts(f.keyword) : [];
   const page = f.page || 1;
   const wantTrans = f.transmission ? (/auto/i.test(f.transmission) ? 'automatic' : (/manual|stick|standard/i.test(f.transmission) ? 'manual' : null)) : null;
   // B7.1: the category filter uses the same terminology (e.g. "reefer truck" finds the Refrigerated Truck subtype).
   const catAll = f.category ? keywordConcepts(f.category) : [];
   const catSpecific = catAll.filter(c => !c.generic || c.head);
   const catWords = f.category ? words(f.category).filter(w => !FILLER.has(w)) : [];
-  const catTop = catWords.length && catWords.every(w => CATEGORY_NAMES[w] || GENERIC.has(w)) && catWords.some(w => CATEGORY_NAMES[w])
+  // B7.4 (item 5): a category that IS a listed type name ("Equipment Trailer") filters on that type (type or body) only. The
+  // word-concept fallback below is for buyer wording that is not a type name ("reefer", "reefer truck"); before B7.4 it also ran
+  // for exact type names, so "Equipment Trailer" matched every trailer through its head word (82 units under $7,500, not 13).
+  // Before B7.4, "Equipment Trailer", "Landscape Trailer" and "Landscape Truck" were read as a top-level category (all their words
+  // are category or head words). A single top-level word ("Trailers", "Farm", "Other") still means the top-level category.
+  const catKey = lc(f.category).replace(/s$/, '');
+  const catExact = !!f.category && allRowsCache.some(r => isLive(r) && lc(r.subcategory).replace(/s$/, '') === catKey);
+  const catTop = (!catExact || catWords.length === 1) && catWords.length && catWords.every(w => CATEGORY_NAMES[w] || GENERIC.has(w)) && catWords.some(w => CATEGORY_NAMES[w])
     ? CATEGORY_NAMES[catWords.find(w => CATEGORY_NAMES[w])] : null;
-  const allRowsCache = await allLiveRows(cfg, fetchImpl, budget, SEARCH_READ_COLUMNS);
   // B7.3 D1: semi vs farm tractor, from the buyer's own words in the keyword and category.
   const sense = tractorSense([f.keyword, f.category].filter(Boolean).join(' '));
   const isHighwayRow = r => lc(r.category) === 'trucks';
@@ -363,7 +412,10 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
     if (prefix && !String(r.stock || '').toUpperCase().startsWith(prefix + '-')) continue;
     if (f.make && !makeMatches(r.make, f.make)) continue;
     if (catTop) { if (lc(r.category) !== catTop) continue; }
-    else if (f.category && !lc(r.category).includes(lc(f.category)) && !lc(r.subcategory).includes(lc(f.category))) {
+    else if (catExact) {
+      // The listed type, or a unit whose body is that type (a Refrigerated Truck with a Box Truck body; Mini Excavator for Excavator).
+      if (![r.subcategory, r.trim].some(v => lc(v).includes(catKey))) continue;
+    } else if (f.category && !lc(r.category).includes(lc(f.category)) && !lc(r.subcategory).includes(lc(f.category))) {
       const typeWords = new Set(words([r.category, r.subcategory, r.trim].join(' ')));
       const need = catSpecific.length ? catSpecific : catAll;
       if (!need.length || !need.every(c => [...c].some(w => typeWords.has(w)))) continue;
@@ -389,7 +441,7 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
       score = typeHits.length * 10 + featHits.length * 6 + generic.filter(hit).length;
     }
     cand.push({ r, price, year, miles, hours: parseCount(r.hours), score, feature, full, trans: transmissionKind(r.transmission),
-      out: limitedOut(f, price, year, miles) });
+      out: limitedOut(f, price, year, miles), gvwr: statedGvwr(r.description), hp: statedHp(r) });
   }
   // B7.3: when the buyer combined requirements ("tractor with a loader", "service truck with a crane"), only units meeting every
   // one are counted, if any exist; otherwise the closest partial matches are shown and flagged as partial.
@@ -407,16 +459,16 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
   // B7.2: sort (default lowest price). Units without the sort value go last, never guessed.
   const nz = (v, dir) => (v === null || v === undefined ? Infinity : dir * v);
   const SORTS = { price_low: x => x.price, price_high: x => -x.price, newest: x => nz(x.year, -1), lowest_miles: x => nz(x.miles, 1),
-    lowest_hours: x => nz(x.hours, 1) };
+    lowest_hours: x => nz(x.hours, 1), highest_gvwr: x => nz(x.gvwr, -1), highest_horsepower: x => nz(x.hp, -1) };
   const key = SORTS[f.sort] || SORTS.price_low;
   scored.sort((a, b) => (b.score - a.score) || (key(a) - key(b)) || (a.price - b.price) || String(a.r.stock).localeCompare(String(b.r.stock)));
   const start = (page - 1) * SEARCH_RESULTS;
-  const results = scored.slice(start, start + SEARCH_RESULTS).map(({ r, price, year, miles, feature }) => {
+  const results = scored.slice(start, start + SEARCH_RESULTS).map(({ r, price, year, miles, feature, gvwr, hp }) => {
     const o = { stock: r.stock, year, make: r.make || undefined, model: r.model || undefined,
       type: r.subcategory || undefined, body: r.trim && r.trim !== r.subcategory ? r.trim : undefined, price, miles: miles === null ? undefined : miles,
       hours: parseCount(r.hours) === null ? undefined : parseCount(r.hours), transmission: transmissionKind(r.transmission) || undefined,
       seller: r.dealer || undefined, loc: [r.public_city, r.public_state].filter(Boolean).join(', ') || undefined,
-      matched_feature: feature || undefined };
+      matched_feature: feature || undefined, gvwr_lb: gvwr === null ? undefined : gvwr, hp: hp === null ? undefined : hp };
     for (const k of Object.keys(o)) if (o[k] === undefined || o[k] === null) delete o[k];
     return o;
   });
@@ -427,9 +479,12 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
   if (sense === 'ambiguous' && scored.length) out.tractor_kinds = tractorKinds;
   if (partial) out.partial_match = true;   // no listing meets every requirement; these meet some of them
   if (sense === 'highway' || sense === 'farm') out.tractor_sense = sense;
-  if (wantTrans) out.transmission_not_stated = transUnknown;   // matched everything else but the listing does not state it
+  if (wantTrans) out.transmission_not_stated = transUnknown;
+  // B7.4: how many matching units do not state the value a comparative sort ranks by (they are listed after those that do).
+  const SORT_FIELD = { highest_gvwr: 'gvwr', highest_horsepower: 'hp', lowest_hours: 'hours', lowest_miles: 'miles', newest: 'year' };
+  if (SORT_FIELD[f.sort]) out.sort_value_not_stated = scored.filter(x => x[SORT_FIELD[f.sort]] === null || x[SORT_FIELD[f.sort]] === undefined).length;   // matched everything else but the listing does not state it
   // B7.2: nothing matched → the listed type names, so Torque Talk can search again with the marketplace's own words.
-  if (!scored.length && (f.keyword || f.category)) out.listed_types = typesOf(allRowsCache);
+  if (!scored.length && (f.keyword || f.category)) out.listed_types = typesOf(allRowsCache).slice(0, LISTED_TYPES_MAX);
   return out;
 }
 
@@ -459,6 +514,6 @@ async function livePhones(cfg, fetchImpl, budget) {
   return s;
 }
 
-module.exports = { keyDetailFeatures, tractorSense, SEARCH_READ_COLUMNS, PUBLIC_DATA_TIMEOUT_MS, WALK_TEXT_MAX, PUBLIC_CONTRACT, LISTING_COLUMNS, SEARCH_COLUMNS, STOCK_RE, DESCRIPTION_MAX, getListing, searchInventory, keywordConcepts, USE_BODIES, walkaroundOf,
+module.exports = { statedGvwr, statedHp, SORT_NAMES, keyDetailFeatures, tractorSense, SEARCH_READ_COLUMNS, PUBLIC_DATA_TIMEOUT_MS, WALK_TEXT_MAX, PUBLIC_CONTRACT, LISTING_COLUMNS, SEARCH_COLUMNS, STOCK_RE, DESCRIPTION_MAX, getListing, searchInventory, keywordConcepts, USE_BODIES, walkaroundOf,
   sellerLive, livePhones, makeMatches, SEARCH_RESULTS, transmissionKind, TERM_GROUPS,
   cleanFilters, parsePrice, parseCount, PublicDataError };

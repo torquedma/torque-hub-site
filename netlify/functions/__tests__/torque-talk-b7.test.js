@@ -109,9 +109,9 @@ test('B7-K2 instructions carry the approved standards (Business, Finance educati
   assert.match(s, /Off-road equipment such as tractors and implements usually sells on a bill of sale/);
   assert.match(s, /Licensing \(CDL\)/); assert.match(s, /A VIN never contains the letter O/);
   assert.match(s, /get_seller returns a seller's approved profile/); assert.match(s, /get_buying_guide returns Torque Hub's category guide/);
-  assert.match(s, /search_inventory for anything about what is available \(by need or use, type or subtype, make or model, seller, budget, year, miles, transmission; sort by price, newest, lowest miles or hours; page 2, 3 for more\)/);
+  assert.match(s, /search_inventory for anything about what is available \(by need or use, type or subtype, make or model, seller, budget, year, miles, transmission; sort by price, newest, lowest miles or hours, highest GVWR or highest horsepower; page 2, 3 for more\)/);   // B7.4 sorts
   assert.doesNotMatch(s, /avoid the words worth, value and appraisal/, 'B7: vocabulary restriction removed');
-  assert.ok(Buffer.byteLength(s) < 14000, String(Buffer.byteLength(s)));
+  assert.ok(Buffer.byteLength(s) < 15500, String(Buffer.byteLength(s)));   // B7.4: 14,000 → 15,500 (+1,471 bytes)
 });
 
 test('B7-K3 buying guides map live inventory types; uncovered types say so (never extended)', () => {

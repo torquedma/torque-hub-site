@@ -67,7 +67,7 @@ test('B72-S4 sort: newest, lowest miles, lowest hours, price high; units missing
   assert.deepEqual(stocks(await search({ category: 'construction', sort: 'lowest_hours' })), ['MAP-C110', 'MAP-C210', 'MAP-C310']);
   assert.equal((await search({ category: 'trucks', sort: 'price_high' })).results[0].stock, 'DBT-T410');
   const s = TOOLS.find(t => t.name === 'search_inventory');
-  assert.deepEqual(s.parameters.properties.sort.enum, ['price_low', 'price_high', 'newest', 'lowest_miles', 'lowest_hours', null]);
+  assert.deepEqual(s.parameters.properties.sort.enum, ['price_low', 'price_high', 'newest', 'lowest_miles', 'lowest_hours', 'highest_gvwr', 'highest_horsepower', null]);   // B7.4 adds two
   assert.deepEqual(s.parameters.required.slice().sort(), Object.keys(s.parameters.properties).sort());
 });
 

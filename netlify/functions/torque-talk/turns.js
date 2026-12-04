@@ -42,11 +42,15 @@ function parseCtx(ctx) {
   if (typeof ctx !== 'string' || ctx.length > CTX_MAX) return null;
   try {
     const o = JSON.parse(ctx);
-    if (!o || typeof o.r !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(o.r) || !Number.isInteger(o.a) || o.a < 0) return null;
+    // B7.4: m (1-3) = buyer messages since the last delivered answer that were never answered. A missed first turn has no
+    // response id yet (r null): the next turn starts a fresh chain.
+    const m = Number.isInteger(o.m) && o.m >= 1 && o.m <= 3 ? o.m : 0;
+    const rOk = typeof o.r === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(o.r);
+    if (!o || !(rOk || (o.r === null && m > 0)) || !Number.isInteger(o.a) || o.a < 0) return null;
     if (!(typeof o.p === 'number' && Number.isFinite(o.p))) return null;
     const b = Array.isArray(o.b) ? o.b.filter(v => typeof v === 'number' && Number.isFinite(v)).slice(0, 12) : [];
     if (!Number.isInteger(o.o) || o.o < 0) return null;
-    return { r: o.r, a: o.a, p: o.p, b, o: o.o };
+    return { r: rOk ? o.r : null, a: o.a, p: o.p, b, o: o.o, m };
   } catch (e) { return null; }
 }
 

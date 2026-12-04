@@ -14,12 +14,12 @@ const TOOLS = [
   },
   {
     type: 'function', name: 'search_inventory', strict: true,
-    description: 'Search every live listing on Torque Hub. Returns 5 matches per page (keyword matches first, then lowest price), the total number of matches and has_more. Use null for unused filters. keyword: body or type words (dump, flatbed, box, bucket, reefer, tractor, excavator, enclosed) and/or the buyer\'s use (landscaping, tree service, equipment hauling); a use is expanded to suitable body types. make: manufacturer. keyword may also hold a model (F550, NPR, T880). category: equipment type or subtype as listed (Dump Truck, Box Truck, Car Hauler Trailer, Tractor, Excavator, Forklift...). dealer: a seller name or stock prefix. transmission: automatic or manual (units whose listing does not state it are counted as transmission_not_stated, not shown; tell the buyer how many). sort: price_low (default), price_high, newest, lowest_miles or lowest_hours. page: 2, 3... for more results of the same search. A search that finds nothing returns listed_types, the marketplace\'s own type names. Keep the buyer\'s budget and other stated limits in the filters.',
+    description: 'Search every live listing on Torque Hub. Returns 5 matches per page (keyword matches first, then lowest price), the total number of matches and has_more. Use null for unused filters. keyword: body or type words (dump, flatbed, box, bucket, reefer, tractor, excavator, enclosed) and/or the buyer\'s use (landscaping, tree service, equipment hauling); a use is expanded to suitable body types. make: manufacturer. keyword may also hold a model (F550, NPR, T880). category: equipment type or subtype as listed (Dump Truck, Box Truck, Car Hauler Trailer, Tractor, Excavator, Forklift...). dealer: a seller name or stock prefix. transmission: automatic or manual (units whose listing does not state it are counted as transmission_not_stated, not shown; tell the buyer how many). sort: price_low (default), price_high, newest, lowest_miles, lowest_hours, highest_gvwr or highest_horsepower (units not stating the value come last; gvwr_lb and hp shown when stated). page: 2, 3... for more results of the same search. A search that finds nothing returns listed_types, the marketplace\'s own type names. Keep the buyer\'s budget and other stated limits in the filters.',
     parameters: {
       type: 'object', additionalProperties: false,
       required: ['keyword', 'make', 'category', 'dealer', 'transmission', 'sort', 'year_min', 'year_max', 'price_min', 'price_max', 'mileage_max', 'page'],
       properties: {
-        keyword: { type: ['string', 'null'] }, make: { type: ['string', 'null'] }, category: { type: ['string', 'null'] }, dealer: { type: ['string', 'null'] }, transmission: { type: ['string', 'null'] }, sort: { type: ['string', 'null'], enum: ['price_low', 'price_high', 'newest', 'lowest_miles', 'lowest_hours', null] },
+        keyword: { type: ['string', 'null'] }, make: { type: ['string', 'null'] }, category: { type: ['string', 'null'] }, dealer: { type: ['string', 'null'] }, transmission: { type: ['string', 'null'] }, sort: { type: ['string', 'null'], enum: ['price_low', 'price_high', 'newest', 'lowest_miles', 'lowest_hours', 'highest_gvwr', 'highest_horsepower', null] },
         year_min: { type: ['integer', 'null'] }, year_max: { type: ['integer', 'null'] },
         price_min: { type: ['integer', 'null'] }, price_max: { type: ['integer', 'null'] }, mileage_max: { type: ['integer', 'null'] },
         page: { type: ['integer', 'null'] },
@@ -45,7 +45,10 @@ const TOOLS = [
 
 // B4.1: timeoutMs (optional) is the turn's remaining budget; the call (headers and body) is aborted at the earlier of
 // providerTimeoutMs and that budget. An abort is a provider_timeout: usage is unknown, so the full reservation is kept.
-async function callModel(cfg, fetchImpl, { instructions, input, allowTools, timeoutMs, previousResponseId }) {
+// B7.4: effort (optional) overrides the configured reasoning effort for this call (used only to answer faster when time is short).
+// Tool calls may come back several in one round (parallel_tool_calls), so a turn needs fewer rounds, each of which re-bills the
+// whole stored context; every call still counts against maxToolCalls.
+async function callModel(cfg, fetchImpl, { instructions, input, allowTools, timeoutMs, previousResponseId, effort }) {
   const ms = Math.min(cfg.providerTimeoutMs, Number.isFinite(timeoutMs) ? Math.max(0, timeoutMs) : cfg.providerTimeoutMs);
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), ms);
@@ -59,8 +62,8 @@ async function callModel(cfg, fetchImpl, { instructions, input, allowTools, time
         body: JSON.stringify({
           model: cfg.model, instructions, input, store: true,
           ...(previousResponseId ? { previous_response_id: previousResponseId } : {}),
-          max_output_tokens: cfg.maxOutputTokens, reasoning: { effort: cfg.reasoningEffort },
-          tools: allowTools ? TOOLS : [], parallel_tool_calls: false,
+          max_output_tokens: cfg.maxOutputTokens, reasoning: { effort: effort || cfg.reasoningEffort },
+          tools: allowTools ? TOOLS : [], parallel_tool_calls: !!allowTools,
         }),
       });
     } catch (e) {

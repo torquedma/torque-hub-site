@@ -122,7 +122,8 @@ const start = async c => c.turn('Starter landscape trucks?', [search({ keyword: 
 
 test('B61-A1 instructions carry the exact-price guidance (exact listed price, exact difference, buyer budget; costs in words)', () => {
   const s = instructionsFor('DBT-7992');
-  assert.match(s, /use each unit's exact listed price, exact differences between listed prices, or the buyer's own budget/);
+  // B7.4 (item 4): bundle totals and a total's difference from the buyer's budget are also exact figures.
+  assert.match(s, /use each unit's exact listed price, exact differences between listed prices, the exact total of two or three listed units bought together, the exact difference between such a total and the buyer's budget, or the buyer's own budget/);
   assert.match(s, /Do not estimate costs no listing states \(bodies, repairs, freight\); describe them in words/);
 });
 
