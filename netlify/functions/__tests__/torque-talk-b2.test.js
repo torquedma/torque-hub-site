@@ -72,7 +72,8 @@ test('B2-C1 a buyer use is one concept of suitable body words; plain words stay 
 test('B2-C2 "starter landscape trucks": dump, flatbed, box and landscape trucks found (not only the Landscape Truck), trucks rank above mowers', async () => {
   const r = await search({ keyword: 'starter landscape trucks' });
   assert.deepEqual(stocks(r), ['FB-1', 'DT-1', 'DT-2', 'LT-1', 'BX-1'], 'trucks matching use + "trucks" first, then lowest price');
-  assert.equal(r.total_matches, 10, 'the word "trucks" also matches every other truck and the use matches the mower, but at a lower score');
+  // B7.2: head words such as "trucks" only break ties; a unit must match the buyer's specific need (here the landscape use).
+  assert.equal(r.total_matches, 7, 'the use matches the landscape bodies and the mower; "trucks" alone no longer pulls in every truck');
   for (const s of ['DC-1', 'BK-1', 'RF-1', 'ET-1']) assert.ok(!stocks(r).includes(s), s + ' is not a landscape body');
 });
 

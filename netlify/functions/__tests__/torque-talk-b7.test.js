@@ -109,9 +109,9 @@ test('B7-K2 instructions carry the approved standards (Business, Finance educati
   assert.match(s, /Off-road equipment such as tractors and implements usually sells on a bill of sale/);
   assert.match(s, /Licensing \(CDL\)/); assert.match(s, /A VIN never contains the letter O/);
   assert.match(s, /get_seller returns a seller's approved profile/); assert.match(s, /get_buying_guide returns Torque Hub's category guide/);
-  assert.match(s, /search_inventory for anything about what is available \(by need or use, type or subtype, make, seller, budget, year, miles; use page 2, 3 for more/);
+  assert.match(s, /search_inventory for anything about what is available \(by need or use, type or subtype, make or model, seller, budget, year, miles, transmission; sort by price, newest, lowest miles or hours; page 2, 3 for more\)/);
   assert.doesNotMatch(s, /avoid the words worth, value and appraisal/, 'B7: vocabulary restriction removed');
-  assert.ok(Buffer.byteLength(s) < 12000, String(Buffer.byteLength(s)));
+  assert.ok(Buffer.byteLength(s) < 13000, String(Buffer.byteLength(s)));
 });
 
 test('B7-K3 buying guides map live inventory types; uncovered types say so (never extended)', () => {
@@ -237,7 +237,7 @@ test('B7-C1 defaults: 32,000 input, 4 tool calls, 6,000 output → $0.0062 per c
   const c = loadConfig(ENV).cfg;
   assert.equal(c.maxInputTokens, 32000); assert.equal(c.maxToolCalls, 4); assert.equal(c.maxOutputTokens, 6000);
   assert.ok(Math.abs(perCallWorstUsd(c) - 0.0062) < 1e-12); assert.equal(turnReserveUsd(c), 0.031); assert.ok(turnReserveUsd(c) <= 0.05);
-  assert.deepEqual(TOOLS.map(t => t.name), ['get_listing', 'search_inventory', 'get_seller', 'get_buying_guide']);
+  assert.deepEqual(TOOLS.map(t => t.name), ['get_listing', 'search_inventory', 'compare_listings', 'get_seller', 'get_buying_guide']);
   assert.equal(outputGuard('x'.repeat(1600), new Map()).ok, true); assert.equal(outputGuard('x'.repeat(1601), new Map()).why, 'length');
 });
 

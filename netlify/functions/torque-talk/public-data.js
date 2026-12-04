@@ -133,6 +133,7 @@ async function getListing(cfg, fetchImpl, stock, budget) {
 function cleanFilters(f) {
   const out = {};
   if (!f || typeof f !== 'object') return out;
+  if (f && ['price_low', 'price_high', 'newest', 'lowest_miles', 'lowest_hours'].includes(f.sort)) out.sort = f.sort;   // B7.2: fixed list
   for (const k of ['make', 'category', 'keyword', 'dealer', 'transmission']) {
     if (typeof f[k] === 'string' && TEXT_FILTER_RE.test(f[k].trim())) out[k] = f[k].trim();
   }
@@ -161,26 +162,46 @@ async function allLiveRows(cfg, fetchImpl, budget) {
 function stem(w) { return w.length > 4 && w.endsWith('ies') ? w.slice(0, -3) + 'y' : (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w); }
 function words(s) { return String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 2).map(stem); }
 
-// B7.1 (Chief 1: generalize inventory terminology): buyer words that mean the same thing as a listed type word. Each group is
-// one search concept, satisfied by any of its words in a unit's make, model, trim, category or subcategory. Filler words carry
-// no concept. Applied to both the keyword and the category filter.
+// B7.1/B7.2 (Chief 1: generalize inventory terminology). Two small vocabularies, applied to the keyword and the category filter:
+// - TERM_GROUPS: words that mean the same thing (either word finds the other).
+// - EXPAND: a buyer word that should reach the words a listing actually uses (one way: "semi" reaches day cab and sleeper
+//   tractors, but "sleeper" stays sleeper).
+// GENERIC head words (truck, trailer...) only break ties: when a query has any specific word, a unit must match a specific word.
 const TERM_GROUPS = [
   ['refrigerated', 'reefer', 'refer', 'refrigeration', 'freezer', 'frozen', 'cold'],
-  ['semi', 'sleeper', 'daycab', 'day'],
   ['box', 'cube', 'straight'],
   ['flatbed', 'platform', 'stake', 'flat'],
   ['dump', 'tipper', 'dumper'],
   ['wrecker', 'tow', 'rollback'],
   ['bucket', 'aerial', 'cherry'],
   ['enclosed', 'cargo'],
-  ['excavator', 'digger', 'trackhoe'],
+  ['excavator', 'trackhoe'],
   ['forklift', 'telehandler'],
   ['skid', 'skidsteer'],
   ['pickup', 'pick'],
+  ['dozer', 'bulldozer'],
+  ['vacuum', 'vac'],
+  ['concrete', 'cement', 'mixer'],
+  ['tank', 'tanker'],
 ].map(g => g.map(stem));
+const SEMI = ['semi', 'day', 'sleeper', 'daycab'];
+const EXPAND = {
+  semi: SEMI, wheeler: SEMI, rig: SEMI, otr: ['sleeper'], hooklift: ['roll', 'hooklift'], lowboy: ['lowboy', 'equipment', 'rgn'],
+  hotshot: ['hotshot', 'gooseneck', 'deckover', 'flatbed'], hot: ['hotshot', 'gooseneck', 'deckover', 'flatbed'], fuel: ['fuel', 'tank', 'tanker'], septic: ['septic', 'vacuum', 'tank'],
+  mechanic: ['service', 'mechanic'], moving: ['box', 'cube'], delivery: ['box', 'step', 'cargo'], food: ['concession', 'food'],
+  spotter: ['yard', 'spotter'], jockey: ['yard', 'spotter'], manlift: ['boom', 'scissor'], lift: ['lift', 'boom', 'scissor'],
+};
+const GENERIC = new Set(['truck', 'trailer', 'equipment', 'machine', 'unit', 'vehicle', 'ft', 'foot', 'feet', 'in', 'inch', 'lb', 'ton'].map(stem));
+const isWeak = w => GENERIC.has(w) || /^\d+$/.test(w);   // head words, units and bare numbers only break ties
+// Top-level marketplace categories: a category filter naming one filters on the category column itself.
+const CATEGORY_NAMES = { truck: 'trucks', trailer: 'trailers', farm: 'farm', construction: 'construction', landscape: 'landscape', landscaping: 'landscape', other: 'other' };
 const TERM_OF = new Map(); TERM_GROUPS.forEach((g, i) => g.forEach(w => TERM_OF.set(w, i)));
-const FILLER = new Set(['a', 'an', 'the', 'any', 'some', 'for', 'with', 'and', 'or', 'of', 'in', 'on', 'to', 'me', 'my', 'sale', 'used', 'that', 'this', 'show', 'find', 'need', 'looking', 'up'].map(stem));
-function termConcept(w) { return TERM_OF.has(w) ? new Set(TERM_GROUPS[TERM_OF.get(w)]) : new Set([w]); }
+const FILLER = new Set(['a', 'an', 'the', 'any', 'some', 'for', 'with', 'and', 'or', 'of', 'in', 'on', 'to', 'me', 'my', 'sale', 'used', 'that', 'this',
+  'show', 'find', 'need', 'looking', 'up', 'shot', 'big', 'good', 'cheap', 'nice', 'best', 'all', 'you', 'have', 'got', 'do', 'what', 'which', '18'].map(stem));
+function termConcept(w) {
+  if (EXPAND[w]) return new Set(EXPAND[w].map(stem));
+  return TERM_OF.has(w) ? new Set(TERM_GROUPS[TERM_OF.get(w)]) : new Set([w]);
+}
 
 // B2: buyer uses → suitable body words. A buyer's use ("landscaping") is not a body type, so matching it literally against
 // body fields finds almost nothing. Each use becomes ONE search concept satisfied by any of its body words. These are
@@ -211,10 +232,21 @@ function keywordConcepts(keyword) {
     if (used.has(w) || FILLER.has(w)) continue;
     const use = USE_WORDS[w];
     if (use) { if (!useSeen.has(use)) { useSeen.add(use); concepts.push(new Set(USE_BODIES[use])); } continue; }
-    if (TERM_OF.has(w)) { if (!termSeen.has(TERM_OF.get(w))) { termSeen.add(TERM_OF.get(w)); concepts.push(termConcept(w)); } continue; }
-    concepts.push(new Set([w]));
+    const key = EXPAND[w] ? 'x:' + EXPAND[w].join() : (TERM_OF.has(w) ? 't:' + TERM_OF.get(w) : 'w:' + w);
+    if (termSeen.has(key)) continue;
+    termSeen.add(key);
+    const c = termConcept(w);
+    if (isWeak(w)) c.generic = true;
+    if (w === 'truck' || w === 'trailer') c.head = true;   // decides the kind of unit in a category filter
+    concepts.push(c);
   }
   return concepts;
+}
+
+function typesOf(rows) {
+  const m = new Map();
+  for (const r of rows) if (isLive(r) && r.subcategory) m.set(r.subcategory, (m.get(r.subcategory) || 0) + 1);
+  return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t);
 }
 
 // B7.1: transmission as published ("Automatic", "Allison Automatic with PTO Gear", "Eaton Fuller Manual", "Manual - 9-speed").
@@ -257,19 +289,26 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
   const page = f.page || 1;
   const wantTrans = f.transmission ? (/auto/i.test(f.transmission) ? 'automatic' : (/manual|stick|standard/i.test(f.transmission) ? 'manual' : null)) : null;
   // B7.1: the category filter uses the same terminology (e.g. "reefer truck" finds the Refrigerated Truck subtype).
-  const catConcepts = f.category ? keywordConcepts(f.category) : [];
+  const catAll = f.category ? keywordConcepts(f.category) : [];
+  const catSpecific = catAll.filter(c => !c.generic || c.head);
+  const catWords = f.category ? words(f.category).filter(w => !FILLER.has(w)) : [];
+  const catTop = catWords.length && catWords.every(w => CATEGORY_NAMES[w] || GENERIC.has(w)) && catWords.some(w => CATEGORY_NAMES[w])
+    ? CATEGORY_NAMES[catWords.find(w => CATEGORY_NAMES[w])] : null;
   let transUnknown = 0;
   const scored = [];
-  for (const r of await allLiveRows(cfg, fetchImpl, budget)) {
+  const allRowsCache = await allLiveRows(cfg, fetchImpl, budget);
+  for (const r of allRowsCache) {
     if (!isLive(r)) continue;
     const price = parsePrice(r.price);
     const year = parseCount(String(r.year == null ? '' : r.year));
     const miles = parseCount(r.mileage);
     if (prefix && !String(r.stock || '').toUpperCase().startsWith(prefix + '-')) continue;
     if (f.make && !makeMatches(r.make, f.make)) continue;
-    if (f.category && !lc(r.category).includes(lc(f.category)) && !lc(r.subcategory).includes(lc(f.category))) {
+    if (catTop) { if (lc(r.category) !== catTop) continue; }
+    else if (f.category && !lc(r.category).includes(lc(f.category)) && !lc(r.subcategory).includes(lc(f.category))) {
       const typeWords = new Set(words([r.category, r.subcategory, r.trim].join(' ')));
-      if (!catConcepts.length || !catConcepts.every(c => [...c].some(w => typeWords.has(w)))) continue;
+      const need = catSpecific.length ? catSpecific : catAll;
+      if (!need.length || !need.every(c => [...c].some(w => typeWords.has(w)))) continue;
     }
     if (f.year_min && !(year >= f.year_min)) continue;
     if (f.year_max && !(year !== null && year <= f.year_max)) continue;
@@ -280,13 +319,24 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
     let score = 0;
     if (kw.length) {
       const hay = new Set(words([r.make, r.model, r.trim, r.category, r.subcategory].join(' ')));
-      score = kw.filter(c => [...c].some(w => hay.has(w))).length;
-      if (score === 0) continue;
+      // B7.2: model numbers written either way ("F550" / "F-550 SD", "T880"): a query word with a digit also matches the
+      // model or trim with punctuation removed.
+      const compact = (lc(r.model) + ' ' + lc(r.trim)).replace(/[^a-z0-9 ]/g, '').split(' ').concat([lc(r.model).replace(/[^a-z0-9]/g, '')]);
+      const hit = c => [...c].some(w => hay.has(w) || (/\d/.test(w) && /[a-z]/.test(w) && w.length >= 3 && compact.some(t => t.startsWith(w))));
+      const specific = kw.filter(c => !c.generic), generic = kw.filter(c => c.generic);
+      const sHits = specific.filter(hit).length;
+      if (specific.length ? sHits === 0 : !generic.some(hit)) continue;
+      score = sHits * 10 + generic.filter(hit).length;
     }
     if (wantTrans && trans !== wantTrans) { if (trans === null) transUnknown++; continue; }
-    scored.push({ r, price, year, miles, score });
+    scored.push({ r, price, year, miles, hours: parseCount(r.hours), score });
   }
-  scored.sort((a, b) => (b.score - a.score) || (a.price - b.price) || String(a.r.stock).localeCompare(String(b.r.stock)));
+  // B7.2: sort (default lowest price). Units without the sort value go last, never guessed.
+  const nz = (v, dir) => (v === null || v === undefined ? Infinity : dir * v);
+  const SORTS = { price_low: x => x.price, price_high: x => -x.price, newest: x => nz(x.year, -1), lowest_miles: x => nz(x.miles, 1),
+    lowest_hours: x => nz(x.hours, 1) };
+  const key = SORTS[f.sort] || SORTS.price_low;
+  scored.sort((a, b) => (b.score - a.score) || (key(a) - key(b)) || (a.price - b.price) || String(a.r.stock).localeCompare(String(b.r.stock)));
   const start = (page - 1) * SEARCH_RESULTS;
   const results = scored.slice(start, start + SEARCH_RESULTS).map(({ r, price, year, miles }) => {
     const o = { stock: r.stock, year, make: r.make || undefined, model: r.model || undefined,
@@ -298,6 +348,8 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
   });
   const out = { filters: f, total_matches: scored.length, page, shown: results.length, has_more: start + results.length < scored.length, results };
   if (wantTrans) out.transmission_not_stated = transUnknown;   // matched everything else but the listing does not state it
+  // B7.2: nothing matched → the listed type names, so Torque Talk can search again with the marketplace's own words.
+  if (!scored.length && (f.keyword || f.category)) out.listed_types = typesOf(allRowsCache);
   return out;
 }
 

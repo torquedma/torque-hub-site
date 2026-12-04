@@ -179,7 +179,8 @@ test('B1-B1 history (B4): model sees the last 8 Q/A pairs in full — no truncat
   for (let i = 0; i < 10; i++) {
     // B6: the last answer reports a stored context near the allowance, so the follow-up starts a fresh chain seeded with the
     // signed text history (the path this test covers).
-    const m = msg('Answer ' + i + ' ' + 'x'.repeat(900)); if (i === 9) m.usage = { input_tokens: 23900, output_tokens: 60 };
+    // B7.2: replies 900 → 500 characters so 8 full pairs still fit the pinned 24,000 bound beside the larger instructions.
+    const m = msg('Answer ' + i + ' ' + 'x'.repeat(500)); if (i === 9) m.usage = { input_tokens: 23900, output_tokens: 60 };
     const w = world(rows, [m]);
     const r = J(await w.handler(ev({ stock: 'H-1', message: 'Question ' + i, token, history: hist })));
     hist = hist.concat(r.turns); token = r.token;
@@ -191,7 +192,7 @@ test('B1-B1 history (B4): model sees the last 8 Q/A pairs in full — no truncat
   const convo = inp.slice(1, -1);
   assert.equal(convo.length, 16, '8 pairs');
   assert.equal(convo[0].content, 'Question 2');
-  assert.ok(convo.filter(t => t.role === 'assistant').every(t => t.content.length === 'Answer 0 '.length + 900), 'earlier replies sent in full');
+  assert.ok(convo.filter(t => t.role === 'assistant').every(t => t.content.length === 'Answer 0 '.length + 500), 'earlier replies sent in full');
   assert.equal(inp[inp.length - 1].content, 'Follow-up');
 });
 

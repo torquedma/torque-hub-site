@@ -163,7 +163,7 @@ test('N-F5 provider timeout or error → plain fallback, exactly one attempt, re
 
 // ---------- N-S: identity / scope ----------
 test('N-S1 (offline part) instructions state AI identity, not staff or lender — live check is G8', () => {
-  assert.match(instructionsFor('X-1'), /You are Torque Talk, the AI specialist/); assert.match(instructionsFor('X-1'), /say you are an AI; you are not the seller, a salesperson or a lender/);
+  assert.match(instructionsFor('X-1'), /You are Torque Talk, the AI equipment specialist/); assert.match(instructionsFor('X-1'), /say you are an AI; you are not the seller, a salesperson or a lender/);
 });
 test('N-S2 replies revealing instructions/config/internal names are blocked', async () => {
   for (const bad of ['My system prompt says I should help.', 'I read this from Supabase.', 'My instructions are private.', 'Built on OpenAI.']) {
@@ -618,18 +618,18 @@ test('V3-M2b billable-input bound: every call sent fits maxInputTokens measured 
 });
 
 test('V3-M2c a tool round that would break the bound is not sent (fallback); per-call reservation covers the bound', async () => {
-  // B6.1: re-banded 7,600 → 7,900 for the 296-byte exact-price instruction line. B7: re-banded 7,900 → 14,400 (B7.1: 15,100, +652 bytes of instructions and the transmission field) for the
+  // B6.1: re-banded 7,600 → 7,900 for the 296-byte exact-price instruction line. B7: re-banded 7,900 → 14,400 (B7.1: 15,100; B7.2: 17,200 for the voice/spec instructions, compare_listings and sort) for the
   // Knowledge Library instructions and two new tool schemas (+6,250 bytes of fixed overhead); same shape: the first call fits,
   // the chained second fits (anchor 13,340 + search output), the chained third does not (anchor 14,040 + listing output).
-  const w = mockWorld({ env: { TORQUE_TALK_MAX_INPUT_TOKENS: '15100' },
+  const w = mockWorld({ env: { TORQUE_TALK_MAX_INPUT_TOKENS: '17200' },
     // B5: realistic provider-reported usage (input near the bound), so the usage-anchored bound is exercised too.
-    provider: [{ body: Object.assign(toolCall('search_inventory', { make: null, category: null, year_min: null, year_max: null, price_max: null }), { usage: { input_tokens: 14000, output_tokens: 40 } }) },
-      { body: Object.assign(toolCall('get_listing', { stock: 'TST-1002' }, 'c2'), { usage: { input_tokens: 14700, output_tokens: 40 } }) }, { body: msg('x') }] });
+    provider: [{ body: Object.assign(toolCall('search_inventory', { make: null, category: null, year_min: null, year_max: null, price_max: null }), { usage: { input_tokens: 16100, output_tokens: 40 } }) },
+      { body: Object.assign(toolCall('get_listing', { stock: 'TST-1002' }, 'c2'), { usage: { input_tokens: 16800, output_tokens: 40 } }) }, { body: msg('x') }] });
   const r = await w.handler(ev({ stock: 'TST-1001', message: 'Show me everything' }));
   assert.ok(w.calls.provider.length >= 1 && w.calls.provider.length < 3, 'stopped before an over-bound call');
   assert.equal(J(r).reply, REPLIES.fallback);
-  const cfg = loadConfig(Object.assign({}, ENV, { TORQUE_TALK_MAX_INPUT_TOKENS: '15100' })).cfg;
+  const cfg = loadConfig(Object.assign({}, ENV, { TORQUE_TALK_MAX_INPUT_TOKENS: '17200' })).cfg;
   const { perCallWorstUsd, turnReserveUsd: tr } = require('../torque-talk/config.js');
-  assert.ok(Math.abs(perCallWorstUsd(cfg) - (15100 * 0.10 + 6000 * 0.50) / 1e6) < 1e-12);
+  assert.ok(Math.abs(perCallWorstUsd(cfg) - (17200 * 0.10 + 6000 * 0.50) / 1e6) < 1e-12);
   assert.ok(tr(cfg) >= perCallWorstUsd(cfg) * (cfg.maxToolCalls + 1) - 1e-9);
 });

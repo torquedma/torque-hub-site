@@ -14,17 +14,22 @@ const TOOLS = [
   },
   {
     type: 'function', name: 'search_inventory', strict: true,
-    description: 'Search every live listing on Torque Hub. Returns 5 matches per page (keyword matches first, then lowest price), the total number of matches and has_more. Use null for unused filters. keyword: body or type words (dump, flatbed, box, bucket, reefer, tractor, excavator, enclosed) and/or the buyer\'s use (landscaping, tree service, equipment hauling); a use is expanded to suitable body types. make: manufacturer. category: equipment type or subtype as listed (Dump Truck, Box Truck, Car Hauler Trailer, Tractor, Excavator, Forklift...). dealer: a seller name or stock prefix. transmission: automatic or manual (units whose listing does not state it are counted, not shown). page: 2, 3... for more results of the same search. Keep the buyer\'s budget and other stated limits in the filters.',
+    description: 'Search every live listing on Torque Hub. Returns 5 matches per page (keyword matches first, then lowest price), the total number of matches and has_more. Use null for unused filters. keyword: body or type words (dump, flatbed, box, bucket, reefer, tractor, excavator, enclosed) and/or the buyer\'s use (landscaping, tree service, equipment hauling); a use is expanded to suitable body types. make: manufacturer. keyword may also hold a model (F550, NPR, T880). category: equipment type or subtype as listed (Dump Truck, Box Truck, Car Hauler Trailer, Tractor, Excavator, Forklift...). dealer: a seller name or stock prefix. transmission: automatic or manual (units whose listing does not state it are counted as transmission_not_stated, not shown; tell the buyer how many). sort: price_low (default), price_high, newest, lowest_miles or lowest_hours. page: 2, 3... for more results of the same search. A search that finds nothing returns listed_types, the marketplace\'s own type names. Keep the buyer\'s budget and other stated limits in the filters.',
     parameters: {
       type: 'object', additionalProperties: false,
-      required: ['keyword', 'make', 'category', 'dealer', 'transmission', 'year_min', 'year_max', 'price_min', 'price_max', 'mileage_max', 'page'],
+      required: ['keyword', 'make', 'category', 'dealer', 'transmission', 'sort', 'year_min', 'year_max', 'price_min', 'price_max', 'mileage_max', 'page'],
       properties: {
-        keyword: { type: ['string', 'null'] }, make: { type: ['string', 'null'] }, category: { type: ['string', 'null'] }, dealer: { type: ['string', 'null'] }, transmission: { type: ['string', 'null'] },
+        keyword: { type: ['string', 'null'] }, make: { type: ['string', 'null'] }, category: { type: ['string', 'null'] }, dealer: { type: ['string', 'null'] }, transmission: { type: ['string', 'null'] }, sort: { type: ['string', 'null'], enum: ['price_low', 'price_high', 'newest', 'lowest_miles', 'lowest_hours', null] },
         year_min: { type: ['integer', 'null'] }, year_max: { type: ['integer', 'null'] },
         price_min: { type: ['integer', 'null'] }, price_max: { type: ['integer', 'null'] }, mileage_max: { type: ['integer', 'null'] },
         page: { type: ['integer', 'null'] },
       },
     },
+  },
+  {
+    type: 'function', name: 'compare_listings', strict: true,
+    description: 'Published facts for two to four live listings at once, for side-by-side comparison (description shortened). stocks: stock numbers.',
+    parameters: { type: 'object', additionalProperties: false, required: ['stocks'], properties: { stocks: { type: 'array', items: { type: 'string' }, maxItems: 4 } } },
   },
   {
     type: 'function', name: 'get_seller', strict: true,
