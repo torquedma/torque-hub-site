@@ -16,7 +16,7 @@ const LISTING_COLUMNS = ['stock', 'year', 'make', 'model', 'trim', 'price', 'dea
   'engine', 'horsepower', 'hours', 'fuel', 'condition', 'transmission', 'drivetrain', 'description', 'sold', 'listing_state',
   'public_city', 'public_state', 'buyer_intelligence', 'cta_phone'];
 const SEARCH_COLUMNS = ['stock', 'year', 'make', 'model', 'trim', 'price', 'dealer', 'category', 'subcategory', 'mileage', 'hours', 'sold',
-  'listing_state', 'public_city', 'public_state', 'cta_phone'];
+  'listing_state', 'public_city', 'public_state', 'cta_phone', 'transmission'];
 
 const STOCK_RE = /^[A-Za-z0-9][A-Za-z0-9-]{1,23}$/;
 const TEXT_FILTER_RE = /^[A-Za-z0-9 &/-]{1,40}$/;
@@ -133,7 +133,7 @@ async function getListing(cfg, fetchImpl, stock, budget) {
 function cleanFilters(f) {
   const out = {};
   if (!f || typeof f !== 'object') return out;
-  for (const k of ['make', 'category', 'keyword', 'dealer']) {
+  for (const k of ['make', 'category', 'keyword', 'dealer', 'transmission']) {
     if (typeof f[k] === 'string' && TEXT_FILTER_RE.test(f[k].trim())) out[k] = f[k].trim();
   }
   for (const [k, lo, hi] of [['year_min', 1950, 2100], ['year_max', 1950, 2100], ['price_min', 1, 10000000], ['price_max', 1, 10000000],
@@ -157,7 +157,30 @@ async function allLiveRows(cfg, fetchImpl, budget) {
   throw new PublicDataError('public_data_too_many');
 }
 
-function words(s) { return String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 2); }
+// B7.1: words are singularized so "trucks" matches "Truck" and "excavators" matches "Excavator".
+function stem(w) { return w.length > 4 && w.endsWith('ies') ? w.slice(0, -3) + 'y' : (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w); }
+function words(s) { return String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 2).map(stem); }
+
+// B7.1 (Chief 1: generalize inventory terminology): buyer words that mean the same thing as a listed type word. Each group is
+// one search concept, satisfied by any of its words in a unit's make, model, trim, category or subcategory. Filler words carry
+// no concept. Applied to both the keyword and the category filter.
+const TERM_GROUPS = [
+  ['refrigerated', 'reefer', 'refer', 'refrigeration', 'freezer', 'frozen', 'cold'],
+  ['semi', 'sleeper', 'daycab', 'day'],
+  ['box', 'cube', 'straight'],
+  ['flatbed', 'platform', 'stake', 'flat'],
+  ['dump', 'tipper', 'dumper'],
+  ['wrecker', 'tow', 'rollback'],
+  ['bucket', 'aerial', 'cherry'],
+  ['enclosed', 'cargo'],
+  ['excavator', 'digger', 'trackhoe'],
+  ['forklift', 'telehandler'],
+  ['skid', 'skidsteer'],
+  ['pickup', 'pick'],
+].map(g => g.map(stem));
+const TERM_OF = new Map(); TERM_GROUPS.forEach((g, i) => g.forEach(w => TERM_OF.set(w, i)));
+const FILLER = new Set(['a', 'an', 'the', 'any', 'some', 'for', 'with', 'and', 'or', 'of', 'in', 'on', 'to', 'me', 'my', 'sale', 'used', 'that', 'this', 'show', 'find', 'need', 'looking', 'up'].map(stem));
+function termConcept(w) { return TERM_OF.has(w) ? new Set(TERM_GROUPS[TERM_OF.get(w)]) : new Set([w]); }
 
 // B2: buyer uses → suitable body words. A buyer's use ("landscaping") is not a body type, so matching it literally against
 // body fields finds almost nothing. Each use becomes ONE search concept satisfied by any of its body words. These are
@@ -183,14 +206,24 @@ function keywordConcepts(keyword) {
     concepts.push(new Set(USE_BODIES.equipment_hauling));
     used.add('equipment'); ws.filter(w => HAUL_WORDS.has(w)).forEach(w => used.add(w));
   }
-  const useSeen = new Set();
+  const useSeen = new Set(), termSeen = new Set();
   for (const w of ws) {
-    if (used.has(w)) continue;
+    if (used.has(w) || FILLER.has(w)) continue;
     const use = USE_WORDS[w];
     if (use) { if (!useSeen.has(use)) { useSeen.add(use); concepts.push(new Set(USE_BODIES[use])); } continue; }
+    if (TERM_OF.has(w)) { if (!termSeen.has(TERM_OF.get(w))) { termSeen.add(TERM_OF.get(w)); concepts.push(termConcept(w)); } continue; }
     concepts.push(new Set([w]));
   }
   return concepts;
+}
+
+// B7.1: transmission as published ("Automatic", "Allison Automatic with PTO Gear", "Eaton Fuller Manual", "Manual - 9-speed").
+// Anything else (blank, "Gear", "Hydrostatic") is unknown and never guessed.
+function transmissionKind(v) {
+  const t = String(v || '').toLowerCase();
+  if (/auto|allison/.test(t)) return 'automatic';
+  if (/manual|eaton|fuller|standard/.test(t)) return 'manual';
+  return null;
 }
 
 // Up to 5 matching live, priced units from the whole marketplace (A2/B3). Filtering, keyword matching and ordering happen
@@ -222,6 +255,10 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
     if (!prefix) return { filters: f, total_matches: 0, results: [], note: 'dealer_not_found' };
   }
   const page = f.page || 1;
+  const wantTrans = f.transmission ? (/auto/i.test(f.transmission) ? 'automatic' : (/manual|stick|standard/i.test(f.transmission) ? 'manual' : null)) : null;
+  // B7.1: the category filter uses the same terminology (e.g. "reefer truck" finds the Refrigerated Truck subtype).
+  const catConcepts = f.category ? keywordConcepts(f.category) : [];
+  let transUnknown = 0;
   const scored = [];
   for (const r of await allLiveRows(cfg, fetchImpl, budget)) {
     if (!isLive(r)) continue;
@@ -230,18 +267,23 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
     const miles = parseCount(r.mileage);
     if (prefix && !String(r.stock || '').toUpperCase().startsWith(prefix + '-')) continue;
     if (f.make && !makeMatches(r.make, f.make)) continue;
-    if (f.category && !lc(r.category).includes(lc(f.category)) && !lc(r.subcategory).includes(lc(f.category))) continue;
+    if (f.category && !lc(r.category).includes(lc(f.category)) && !lc(r.subcategory).includes(lc(f.category))) {
+      const typeWords = new Set(words([r.category, r.subcategory, r.trim].join(' ')));
+      if (!catConcepts.length || !catConcepts.every(c => [...c].some(w => typeWords.has(w)))) continue;
+    }
     if (f.year_min && !(year >= f.year_min)) continue;
     if (f.year_max && !(year !== null && year <= f.year_max)) continue;
     if (f.price_min && price < f.price_min) continue;
     if (f.price_max && price > f.price_max) continue;
     if (f.mileage_max && !(miles !== null && miles <= f.mileage_max)) continue;
+    const trans = transmissionKind(r.transmission);
     let score = 0;
     if (kw.length) {
       const hay = new Set(words([r.make, r.model, r.trim, r.category, r.subcategory].join(' ')));
       score = kw.filter(c => [...c].some(w => hay.has(w))).length;
       if (score === 0) continue;
     }
+    if (wantTrans && trans !== wantTrans) { if (trans === null) transUnknown++; continue; }
     scored.push({ r, price, year, miles, score });
   }
   scored.sort((a, b) => (b.score - a.score) || (a.price - b.price) || String(a.r.stock).localeCompare(String(b.r.stock)));
@@ -249,12 +291,14 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
   const results = scored.slice(start, start + SEARCH_RESULTS).map(({ r, price, year, miles }) => {
     const o = { stock: r.stock, year, make: r.make || undefined, model: r.model || undefined,
       type: r.subcategory || undefined, body: r.trim && r.trim !== r.subcategory ? r.trim : undefined, price, miles: miles === null ? undefined : miles,
-      hours: parseCount(r.hours) === null ? undefined : parseCount(r.hours),
+      hours: parseCount(r.hours) === null ? undefined : parseCount(r.hours), transmission: transmissionKind(r.transmission) || undefined,
       seller: r.dealer || undefined, loc: [r.public_city, r.public_state].filter(Boolean).join(', ') || undefined };
     for (const k of Object.keys(o)) if (o[k] === undefined || o[k] === null) delete o[k];
     return o;
   });
-  return { filters: f, total_matches: scored.length, page, shown: results.length, has_more: start + results.length < scored.length, results };
+  const out = { filters: f, total_matches: scored.length, page, shown: results.length, has_more: start + results.length < scored.length, results };
+  if (wantTrans) out.transmission_not_stated = transUnknown;   // matched everything else but the listing does not state it
+  return out;
 }
 
 // B7: live numbers for one seller (by stock prefix) from the same public rows: unit count, most-listed types and makes,
@@ -284,5 +328,5 @@ async function livePhones(cfg, fetchImpl, budget) {
 }
 
 module.exports = { PUBLIC_DATA_TIMEOUT_MS, WALK_TEXT_MAX, PUBLIC_CONTRACT, LISTING_COLUMNS, SEARCH_COLUMNS, STOCK_RE, DESCRIPTION_MAX, getListing, searchInventory, keywordConcepts, USE_BODIES, walkaroundOf,
-  sellerLive, livePhones, makeMatches, SEARCH_RESULTS,
+  sellerLive, livePhones, makeMatches, SEARCH_RESULTS, transmissionKind, TERM_GROUPS,
   cleanFilters, parsePrice, parseCount, PublicDataError };

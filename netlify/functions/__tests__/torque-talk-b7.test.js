@@ -245,4 +245,4 @@ test('B7-C2 widget pinned (B7 amendment: verified listing links)', () => {
   const sha = crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '../../../js/torque-talk-widget.js'))).digest('hex');
   assert.equal(sha, WIDGET_SHA256);
 });
-const WIDGET_SHA256 = 'dafb42f808a1d4bec48c8afd686445f94c13d6a3d7c913b1d15716b76d785717';
+const WIDGET_SHA256 = '76fb2c12565adb54307801c9aa301c4577833796224db58811c3fd3a6b35c4f5';

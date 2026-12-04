@@ -60,7 +60,8 @@ test('B2-C1 a buyer use is one concept of suitable body words; plain words stay 
   const c = publicData.keywordConcepts('landscaping');
   assert.equal(c.length, 1);
   assert.deepEqual([...c[0]].sort(), ['box', 'dump', 'flatbed', 'landscape', 'stake']);
-  assert.deepEqual(publicData.keywordConcepts('dump').map(s => [...s]), [['dump']]);
+  // B7.1: a listed type word is one concept with its same-meaning buyer words (generalized terminology).
+  assert.deepEqual(publicData.keywordConcepts('dump').map(s => [...s].sort()), [['dump', 'dumper', 'tipper']]);
   assert.deepEqual([...publicData.keywordConcepts('tree service')[0]].sort(), ['bucket', 'chip', 'chipper', 'dump']);
   const eh = publicData.keywordConcepts('equipment hauling');
   assert.equal(eh.length, 1);

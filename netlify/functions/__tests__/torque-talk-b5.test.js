@@ -113,7 +113,7 @@ test('B5-A2 genuinely oversized requests stay bounded: the anchored bound uses r
   // Allowance 9,000: the provider reports 8,800 real input tokens for round 1 and the request is also large in bytes, so
   // neither bound admits the next round (real input + output + appended tool output > 9,000).
   // B7: re-banded 9,000 → 15,500 for the larger fixed instructions (same shape: round 1 fits; real usage blocks round 2).
-  const w = world(ROWS, [round('dump', 'a', 15300, 15500), answer('never')], { env: { TORQUE_TALK_MAX_INPUT_TOKENS: '15500' } });
+  const w = world(ROWS, [round('dump', 'a', 16000, 16200), answer('never')], { env: { TORQUE_TALK_MAX_INPUT_TOKENS: '16200' } });   // B7.1: +700
   const r = await w.handler(ev({ stock: 'P-1', message: 'Any dump trucks?' }));
   assert.equal(w.bodies.length, 1); assert.equal(J(r).reply, REPLIES.fallback); assert.equal(last(w).reason, 'budget_bound');
   // First call keeps the pure byte bound (no usage yet): an allowance below the first request blocks it with zero calls.

@@ -1,2 +1,6 @@
+# B7.1: internal source files are never served (the site publishes the repository root). Forced 404, before other rules.
+/knowledge/*                    /not-found  404!
+/tools/*                        /not-found  404!
+/netlify/functions/torque-talk/*  /not-found  404!
 /lender-board/ash /lender-board/L002/ 301
 /lender-board/twaddle /lender-board/L001/ 301

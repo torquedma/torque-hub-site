@@ -14,12 +14,12 @@ const TOOLS = [
   },
   {
     type: 'function', name: 'search_inventory', strict: true,
-    description: 'Search every live listing on Torque Hub. Returns 5 matches per page (keyword matches first, then lowest price), the total number of matches and has_more. Use null for unused filters. keyword: body or type words (dump, flatbed, box, bucket, reefer, tractor, excavator, enclosed) and/or the buyer\'s use (landscaping, tree service, equipment hauling); a use is expanded to suitable body types. make: manufacturer. category: equipment type or subtype as listed (Dump Truck, Box Truck, Car Hauler Trailer, Tractor, Excavator, Forklift...). dealer: a seller name or stock prefix. page: 2, 3... for more results of the same search. Keep the buyer\'s budget and other stated limits in the filters.',
+    description: 'Search every live listing on Torque Hub. Returns 5 matches per page (keyword matches first, then lowest price), the total number of matches and has_more. Use null for unused filters. keyword: body or type words (dump, flatbed, box, bucket, reefer, tractor, excavator, enclosed) and/or the buyer\'s use (landscaping, tree service, equipment hauling); a use is expanded to suitable body types. make: manufacturer. category: equipment type or subtype as listed (Dump Truck, Box Truck, Car Hauler Trailer, Tractor, Excavator, Forklift...). dealer: a seller name or stock prefix. transmission: automatic or manual (units whose listing does not state it are counted, not shown). page: 2, 3... for more results of the same search. Keep the buyer\'s budget and other stated limits in the filters.',
     parameters: {
       type: 'object', additionalProperties: false,
-      required: ['keyword', 'make', 'category', 'dealer', 'year_min', 'year_max', 'price_min', 'price_max', 'mileage_max', 'page'],
+      required: ['keyword', 'make', 'category', 'dealer', 'transmission', 'year_min', 'year_max', 'price_min', 'price_max', 'mileage_max', 'page'],
       properties: {
-        keyword: { type: ['string', 'null'] }, make: { type: ['string', 'null'] }, category: { type: ['string', 'null'] }, dealer: { type: ['string', 'null'] },
+        keyword: { type: ['string', 'null'] }, make: { type: ['string', 'null'] }, category: { type: ['string', 'null'] }, dealer: { type: ['string', 'null'] }, transmission: { type: ['string', 'null'] },
         year_min: { type: ['integer', 'null'] }, year_max: { type: ['integer', 'null'] },
         price_min: { type: ['integer', 'null'] }, price_max: { type: ['integer', 'null'] }, mileage_max: { type: ['integer', 'null'] },
         page: { type: ['integer', 'null'] },

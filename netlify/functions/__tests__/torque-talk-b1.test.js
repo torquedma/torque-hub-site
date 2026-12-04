@@ -137,7 +137,7 @@ test('B1-A2a search reads the WHOLE marketplace in pages (no 50/200 ceiling) and
   assert.equal(res.total_matches, expected);
   assert.ok(!res.results.some(r => r.stock === 'MKT-SOLD'));
   // B7 adds type, hours, seller, and the page/shown/has_more paging fields.
-  for (const r of res.results) assert.deepEqual(Object.keys(r).filter(k => !['stock', 'year', 'make', 'model', 'type', 'body', 'price', 'miles', 'hours', 'seller', 'loc'].includes(k)), []);
+  for (const r of res.results) assert.deepEqual(Object.keys(r).filter(k => !['stock', 'year', 'make', 'model', 'type', 'body', 'price', 'miles', 'hours', 'transmission', 'seller', 'loc'].includes(k)), []);
   assert.equal(res.page, 1); assert.equal(res.shown, 5); assert.equal(res.has_more, res.total_matches > 5);
 });
 

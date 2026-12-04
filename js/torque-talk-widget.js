@@ -177,12 +177,21 @@
       } else parent.appendChild(document.createTextNode(parts[i]));
     }
   }
+  // B7.1: *single-asterisk* or _underscore_ emphasis becomes <em> (no raw asterisks shown).
+  function appendEm(parent, text, links) {
+    var parts = String(text).split(/(?:^|(?=\W))\*(?!\s)([^*\n]+?)\*(?!\w)|\b_([^_\n]+?)_\b/);
+    for (var i = 0; i < parts.length; i += 3) {
+      if (parts[i]) appendText(parent, parts[i], links);
+      var em = parts[i + 1] || parts[i + 2];
+      if (em) { var e = document.createElement('em'); appendText(e, em, links); parent.appendChild(e); }
+    }
+  }
   function appendInline(parent, text, links) {
     var parts = String(text).split(/\*\*(.+?)\*\*/);
     for (var i = 0; i < parts.length; i++) {
       if (!parts[i]) continue;
-      if (i % 2 === 1) { var s = document.createElement('strong'); appendText(s, parts[i], links || {}); parent.appendChild(s); }
-      else appendText(parent, parts[i], links || {});
+      if (i % 2 === 1) { var s = document.createElement('strong'); appendEm(s, parts[i], links || {}); parent.appendChild(s); }
+      else appendEm(parent, parts[i], links || {});
     }
   }
   function formatReply(text, links) {
