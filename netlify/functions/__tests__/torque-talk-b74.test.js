@@ -253,7 +253,7 @@ test('B74-R1 a chain whose stored context passes 14,000 tokens restarts fresh fr
 });
 
 test('B74-R2 when time is short after a lookup, the answer-now call has tools off, the note and the faster effort (never above the configured effort)', async () => {
-  assert.equal(TOOLS_OFF_MS, 12000);
+  assert.equal(TOOLS_OFF_MS, 14000);   // FQA R8 (was 12000)
   const clock = { t: Date.now() };
   const w = world(baseRows(), [search({ keyword: 'trailer' }, 'a'), say('Two fit.', 'b')], { clock, providerDelay: i => (i === 0 ? 9000 : 0) });
   const r = J(await w.handler(ev({ stock: 'DSE-6580', message: 'trailers?' })));

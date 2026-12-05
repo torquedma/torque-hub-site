@@ -220,13 +220,13 @@ test('B41-W1 Walkaround text cap 2,000: the 1,547-character live passage is sent
 // ---------- B7.3 (Chief 1): D3 response reliability and G1 mixed finance questions ----------
 test('B73-D3 with little time left the next call has tools off (the model answers from what it has); within the 30 s limit', async () => {
   const { TOOLS_OFF_MS } = require('../torque-talk/index.js');
-  assert.equal(TOOLS_OFF_MS, 12000);   // B7.4: 9 s → 12 s
+  assert.equal(TOOLS_OFF_MS, 14000);   // B7.4: 9 s → 12 s; FQA R8: 12 s → 14 s
   const clock = { t: Date.now() };
   const w = world(ROWS, [SEARCH(), msg('Two dump trucks fit.')], { clock, providerDelay: i => (i === 0 ? 12000 : 0) });
   const r = await w.handler(ev({ stock: 'P-1', message: 'Any dump trucks?' }));
   assert.equal(J(r).reply, 'Two dump trucks fit.');
   assert.ok(w.bodies[0].tools.length > 0, 'first call may use tools');
-  assert.deepEqual(w.bodies[1].tools, [], '8 s left < 12 s: tools off, answer now');
+  assert.deepEqual(w.bodies[1].tools, [], '8 s left < 14 s: tools off, answer now');
   // B7.4: that answer-now call is told to answer from what it has and runs at the faster effort.
   assert.equal(w.bodies[1].reasoning.effort, 'low');
   assert.ok(w.bodies[1].input.some(i => i.role === 'developer' && /Answer the buyer now from what you have already looked up/.test(i.content)));

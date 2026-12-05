@@ -11,7 +11,8 @@
 const REPLIES = {
   sensitive: "For your safety, please don't share card, bank or Social Security numbers here. I can only answer questions about this listing.",
   contact: "I can't take contact details in this chat. To reach the seller, use the Call button on this page.",
-  finance: "I can't discuss rates, payments or approvals. For financing, use the Get Pre-Approved button on this page.",
+  // FQA R4: still no rate, payment or approval, but useful: who answers it, how to start, and what Torque Talk can still do.
+  finance: "I can't quote rates, payments or approvals; those come from Torque Hub's financing partner. Tap Get Pre-Approved on this page to send them this unit, and they'll walk you through the options. Meanwhile I can compare units, add up totals against your budget, or find something that fits your work.",
   tooLong: 'Please shorten your question and try again.',
   empty: 'Please type a question about this listing.',
   notListed: "This unit is no longer listed. Tell me what you're looking for and I can suggest similar trucks that are.",
@@ -125,7 +126,7 @@ const MAX_BUYER_FIGURES = 12;
 // B6 (Chief 1 price-provenance check): a buyer's figure may be restated only as their budget or limit, never as a unit's price.
 // It counts as a budget mention only when budget language sits right next to it (before or after); otherwise the figure is
 // treated as a price claim and must be a verified live price.
-const BUDGET_BEFORE_RE = /\b(budget|under|up to|upto|below|limit|max(imum)?|spend(ing)?|within|stretch(ing)?|no more than|less than|at most|cap|afford)\b[^$\n.]{0,24}$/i;
+const BUDGET_BEFORE_RE = /\b(budget|under|up to|upto|below|limit|max(imum)?|spend(ing)?|within|stretch(ing)?|no more than|less than|at most|cap|afford|your)\b[^$\n.]{0,24}$/i;   // FQA R3: "of your $30,000" restates the buyer's own figure
 const BUDGET_AFTER_RE = /^[^\n.]{0,12}\b(budget|limit|max(imum)?|cap|range|to spend|or less|or under)\b/i;
 function asBudget(text, i, len) {
   return BUDGET_BEFORE_RE.test(text.slice(Math.max(0, i - 48), i)) || BUDGET_AFTER_RE.test(text.slice(i + len, i + len + 28));
@@ -152,8 +153,15 @@ function buyerFigures(text) {
     if (Number.isFinite(v) && v >= 1 && v <= 10000000 && !out.includes(v)) out.push(v);
     if (out.length >= MAX_BUYER_FIGURES) break;
   }
+  // FQA R7: buyers state budgets in thousands without the k ("budget around 30", "under 40"). A bare 5-999 after a budget word
+  // (and not followed by a unit) also counts as that many thousand dollars, so Torque Talk can restate it ("your $30,000 budget").
+  for (const m of text.matchAll(BARE_BUDGET_RE)) {
+    const v = Number(m[2]) * 1000;
+    if (Number(m[2]) >= 5 && !out.includes(v) && out.length < MAX_BUYER_FIGURES) out.push(v);
+  }
   return out;
 }
+const BARE_BUDGET_RE = /\b(budget(?: is| of)?|spend|afford|price range(?: of)?|under|up to|max(?:imum)?|no more than|around|about)\s+(?:around |about |roughly )?(\d{1,3})\b(?![,.]?\d|\s?(?:k\b|grand|thousand|mi\b|miles|hours|hrs|hp|horse|ft|feet|foot|lb|lbs|pounds|ton|%|years?|yrs|acres?|in\b|inch))/gi;
 
 function stocksIn(text) { return [...new Set((text.match(STOCK_IN_TEXT_RE) || []).map(s => s.toUpperCase()))]; }
 
@@ -185,7 +193,9 @@ function outputGuard(text, grounded, buyer = new Set(), maxLen = OUTPUT_MAX, all
   // exact difference between such a total and the buyer's own figure ("$42,400 together, $12,400 over your $30,000 budget") are
   // supported figures. Beside stock numbers, the total must be of the units named in that sentence.
   let allT = null;
-  const allTotals = () => (allT || (allT = totals([...prices])));
+  // FQA R6: totals are taken over every verified unit's price, not the de-duplicated price set: two units listed at the same price
+  // ($6,950 + $6,950) made $13,900 unsupported and the answer was refused (P1 C07 turn 2).
+  const allTotals = () => (allT || (allT = totals([...grounded.values()])));
   const mentions = [];
   for (const m of text.matchAll(DOLLAR_RE)) mentions.push({ i: m.index, len: m[0].length, v: Math.round(scaled(m[1], m[3], m[2]) * 100) / 100 });
   for (const m of text.matchAll(DOLLAR_WORDS_RE)) mentions.push({ i: m.index, len: m[0].length, v: Math.round(scaled(m[1], m[3], m[2]) * 100) / 100 });

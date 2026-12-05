@@ -39,7 +39,9 @@ test('B72-S1 head words only break ties: "cement truck" never returns unrelated 
   const r = await search({ keyword: 'cement truck' });
   assert.equal(r.total_matches, 0, 'no mixer listed: nothing, not every cheap truck');
   assert.ok(Array.isArray(r.listed_types) && r.listed_types.includes('Box Truck') && r.listed_types.includes('Crawler Dozer'));
-  assert.deepEqual(stocks(await search({ keyword: 'dump trailer' })).slice(0, 2), ['HGR-L110', 'DBT-T410'], 'trailer breaks the tie toward the dump trailer');
+  // FQA R5 (amends B7.2): when the buyer names the kind of unit and units of that kind match, the other kind is not counted
+  // ("dump truck" under $35k counted 27 dump trailers among 44 matches). Head words alone still list the kind (next line).
+  assert.deepEqual(stocks(await search({ keyword: 'dump trailer' })), ['HGR-L110'], 'a dump trailer request does not count the dump truck');
   assert.equal((await search({ keyword: 'trucks' })).total_matches, 6, 'a query of only head words still lists the kind');
   assert.equal((await search({ keyword: '26 ft box truck' })).results[0].stock, 'DBT-T310', 'numbers and units only break ties');
 });

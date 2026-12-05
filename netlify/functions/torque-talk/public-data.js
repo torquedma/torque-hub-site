@@ -19,7 +19,7 @@ const SEARCH_COLUMNS = ['stock', 'year', 'make', 'model', 'trim', 'price', 'deal
   'listing_state', 'public_city', 'public_state', 'cta_phone', 'transmission', 'horsepower'];   // B7.4: horsepower (public column) for the horsepower sort
 
 const STOCK_RE = /^[A-Za-z0-9][A-Za-z0-9-]{1,23}$/;
-const TEXT_FILTER_RE = /^[A-Za-z0-9 &/-]{1,40}$/;
+const TEXT_FILTER_RE = /^[A-Za-z0-9 &/'\u2019\u00d7.-]{1,40}$/;   // FQA R1: sizes such as 7' x 16' or 7×16 are kept (they were silently dropped)
 // B4: complete published descriptions for every unit (live maximum 3,664 characters on 2026-12-02). The cap is a safety
 // limit only, well above any live description; it no longer trims content to save tokens.
 const DESCRIPTION_MAX = 6000;
@@ -202,7 +202,11 @@ async function allLiveRows(cfg, fetchImpl, budget, columns = SEARCH_COLUMNS) {
 
 // B7.1: words are singularized so "trucks" matches "Truck" and "excavators" matches "Excavator".
 function stem(w) { return w.length > 4 && w.endsWith('ies') ? w.slice(0, -3) + 'y' : (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w); }
-function words(s) { return String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 2).map(stem); }
+// FQA R1: sizes written either way ("7x16", "7 x 16", "7ft x 16ft", "7' x 16'", "7×16") become one token "7x16" in both the
+// buyer's words and the listing text, so a size search matches the listing's own size.
+const DIM_RE = /(\d{1,3}(?:\.\d)?)\s*(?:ft|feet|foot|'|\u2019)?\s*[x\u00d7]\s*(\d{1,3}(?:\.\d)?)(?:\s*(?:ft|feet|foot|'|\u2019))?(?![0-9])/gi;
+function normDims(s) { return String(s || '').replace(DIM_RE, (m, a, b) => ' ' + a.replace('.', 'p') + 'x' + b.replace('.', 'p') + ' '); }
+function words(s) { return normDims(s).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 2).map(stem); }
 
 // B7.1/B7.2 (Chief 1: generalize inventory terminology). Two small vocabularies, applied to the keyword and the category filter:
 // - TERM_GROUPS: words that mean the same thing (either word finds the other).
@@ -231,6 +235,7 @@ const EXPAND = {
   semi: SEMI, wheeler: SEMI, rig: SEMI, otr: ['sleeper'], hooklift: ['roll', 'hooklift'], lowboy: ['lowboy', 'equipment', 'rgn'],
   hotshot: ['hotshot', 'gooseneck', 'deckover', 'flatbed'], hot: ['hotshot', 'gooseneck', 'deckover', 'flatbed'], fuel: ['fuel', 'tank', 'tanker'], septic: ['septic', 'vacuum', 'tank'],
   mechanic: ['service', 'mechanic'], moving: ['box', 'cube'], delivery: ['box', 'step', 'cargo'], food: ['concession', 'food'],
+  compact: ['compact', 'mini'],   // FQA R2: a "compact excavator" is listed as a Mini Excavator
   spotter: ['yard', 'spotter'], jockey: ['yard', 'spotter'], manlift: ['boom', 'scissor'], lift: ['lift', 'boom', 'scissor'],
 };
 const GENERIC = new Set(['truck', 'trailer', 'equipment', 'machine', 'unit', 'vehicle', 'ft', 'foot', 'feet', 'in', 'inch', 'lb', 'ton',
@@ -242,6 +247,9 @@ const CATEGORY_NAMES = { truck: 'trucks', trailer: 'trailers', farm: 'farm', con
 const TERM_OF = new Map(); TERM_GROUPS.forEach((g, i) => g.forEach(w => TERM_OF.set(w, i)));
 const FILLER = new Set(['a', 'an', 'the', 'any', 'some', 'for', 'with', 'and', 'or', 'of', 'in', 'on', 'to', 'me', 'my', 'sale', 'used', 'that', 'this',
   'show', 'find', 'need', 'looking', 'up', 'shot', 'big', 'good', 'cheap', 'nice', 'best', 'all', 'you', 'have', 'got', 'do', 'what', 'which', '18'].map(stem));
+// FQA R2: size-class words. Optional when the unit's type matched: the listing may simply not state the size class.
+const SIZE_WORDS = new Set(['mini', 'compact', 'small', 'micro'].map(stem));
+const SIZE_PREFIX_RE = /^(mini|compact|small|micro)[ -]+/;
 function termConcept(w) {
   if (EXPAND[w]) return new Set(EXPAND[w].map(stem));
   return TERM_OF.has(w) ? new Set(TERM_GROUPS[TERM_OF.get(w)]) : new Set([w]);
@@ -380,6 +388,14 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
     if (!prefix) return { filters: f, total_matches: 0, results: [], note: 'dealer_not_found' };
   }
   const allRowsCache = await allLiveRows(cfg, fetchImpl, budget, SEARCH_READ_COLUMNS);
+  // FQA R9: a keyword that IS a listed type name ("service truck", "dump trucks") is treated as that type (as a category of the
+  // same name already is, B7.4 item 5), so other types found only through a Key Details line are not counted as that type
+  // ("21 service-truck listings" counted a bucket, box, tanker and fire truck).
+  if (f.keyword && !f.category && tractorSense(f.keyword) !== 'ambiguous') {   // "tractor" alone stays ambiguous (semi or farm)
+    const kwKey = words(f.keyword).filter(w => !FILLER.has(w)).join(' ');
+    const typeName = allRowsCache.find(r => isLive(r) && r.subcategory && words(r.subcategory).join(' ') === kwKey);
+    if (typeName) { f.category = typeName.subcategory; delete f.keyword; }
+  }
   const kw = f.keyword ? keywordConcepts(f.keyword) : [];
   const page = f.page || 1;
   const wantTrans = f.transmission ? (/auto/i.test(f.transmission) ? 'automatic' : (/manual|stick|standard/i.test(f.transmission) ? 'manual' : null)) : null;
@@ -394,6 +410,9 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
   // are category or head words). A single top-level word ("Trailers", "Farm", "Other") still means the top-level category.
   const catKey = lc(f.category).replace(/s$/, '');
   const catExact = !!f.category && allRowsCache.some(r => isLive(r) && lc(r.subcategory).replace(/s$/, '') === catKey);
+  // FQA R2 (B7.4 H2): a size-class type ("Mini Excavator", "Compact Excavator") also reaches units listed under the broader type
+  // ("Excavator"); they are flagged size_not_stated and ranked after the exact type, because the listing does not state the class.
+  const sizeBase = (() => { const m = catKey.match(SIZE_PREFIX_RE); return m ? catKey.slice(m[0].length) : null; })();
   const catTop = (!catExact || catWords.length === 1) && catWords.length && catWords.every(w => CATEGORY_NAMES[w] || GENERIC.has(w)) && catWords.some(w => CATEGORY_NAMES[w])
     ? CATEGORY_NAMES[catWords.find(w => CATEGORY_NAMES[w])] : null;
   // B7.3 D1: semi vs farm tractor, from the buyer's own words in the keyword and category.
@@ -409,18 +428,22 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
     const price = parsePrice(r.price);
     const year = parseCount(String(r.year == null ? '' : r.year));
     const miles = parseCount(r.mileage);
+    let sizeAdj = false;
     if (prefix && !String(r.stock || '').toUpperCase().startsWith(prefix + '-')) continue;
     if (f.make && !makeMatches(r.make, f.make)) continue;
     if (catTop) { if (lc(r.category) !== catTop) continue; }
     else if (catExact) {
       // The listed type, or a unit whose body is that type (a Refrigerated Truck with a Box Truck body; Mini Excavator for Excavator).
-      if (![r.subcategory, r.trim].some(v => lc(v).includes(catKey))) continue;
+      if (![r.subcategory, r.trim].some(v => lc(v).includes(catKey))) {
+        if (!(sizeBase && lc(r.subcategory).replace(/s$/, '') === sizeBase)) continue;
+        sizeAdj = true;
+      }
     } else if (f.category && !lc(r.category).includes(lc(f.category)) && !lc(r.subcategory).includes(lc(f.category))) {
       const typeWords = new Set(words([r.category, r.subcategory, r.trim].join(' ')));
       const need = catSpecific.length ? catSpecific : catAll;
       if (!need.length || !need.every(c => [...c].some(w => typeWords.has(w)))) continue;
     }
-    let score = 0, feature, full = true;
+    let score = 0, feature, full = true, headMiss = false;
     if (kw.length) {
       const hay = new Set(words([r.make, r.model, r.trim, r.category, r.subcategory].join(' ')));
       // B7.2: model numbers written either way ("F550" / "F-550 SD", "T880"): a query word with a digit also matches the
@@ -434,17 +457,30 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
       const featHit = c => feats.find(x => [...c].some(w => !FEATURE_STOP.has(w) && x.words.has(w)));
       const typeHits = specific.filter(hit);
       const featHits = specific.filter(c => !hit(c) && featHit(c));
+      // FQA R2: "mini/compact/small excavator" also finds a unit listed as "Excavator" (size class not stated on the listing).
+      const sizeMiss = specific.filter(c => !hit(c) && !featHit(c));
+      if (typeHits.length && sizeMiss.length && sizeMiss.every(c => [...c].every(w => SIZE_WORDS.has(w)))) {
+        sizeAdj = true; sizeMiss.forEach(c => typeHits.push(c));
+      }
       if (specific.length ? typeHits.length + featHits.length === 0 : !generic.some(hit)) continue;
       if (!typeHits.length && featHits.length && kw.some(c => c.head && !hit(c))) continue;
       if (featHits.length) feature = featHit(featHits[0]).text;
       full = typeHits.length + featHits.length === specific.length;
-      score = typeHits.length * 10 + featHits.length * 6 + generic.filter(hit).length;
+      headMiss = kw.some(c => c.head && !hit(c));   // FQA R5: the buyer said truck/trailer and this unit's type is not one
+      score = typeHits.length * 10 + featHits.length * 6 + generic.filter(hit).length - (sizeAdj ? 5 : 0);
     }
-    cand.push({ r, price, year, miles, hours: parseCount(r.hours), score, feature, full, trans: transmissionKind(r.transmission),
+    if (sizeAdj && !kw.length) score -= 5;
+    cand.push({ r, sizeAdj, headMiss, price, year, miles, hours: parseCount(r.hours), score, feature, full, trans: transmissionKind(r.transmission),
       out: limitedOut(f, price, year, miles), gvwr: statedGvwr(r.description), hp: statedHp(r) });
   }
   // B7.3: when the buyer combined requirements ("tractor with a loader", "service truck with a crane"), only units meeting every
   // one are counted, if any exist; otherwise the closest partial matches are shown and flagged as partial.
+  // FQA R2: the size flag is only meaningful when some unit states the size class (the exact type, e.g. Mini Excavator). If none
+  // does, the size word is simply not stated anywhere: no flag and no rank penalty.
+  if (!cand.some(x => !x.sizeAdj && x.full)) for (const x of cand) if (x.sizeAdj) { x.sizeAdj = false; x.score += 5; }
+  // FQA R5: "dump truck" counted 27 dump trailers (44 "matches", 12 trucks). When the buyer named the kind of unit (truck or
+  // trailer) and some units of that kind match, units of the other kind are not counted.
+  if (cand.some(x => x.full && !x.headMiss)) for (let i = cand.length - 1; i >= 0; i--) if (cand[i].headMiss) cand.splice(i, 1);
   const anyFull = cand.some(x => x.full);
   const pool = anyFull ? cand.filter(x => x.full) : cand;
   const partial = specific.length > 1 && !anyFull && pool.length > 0;
@@ -463,12 +499,13 @@ async function searchInventory(cfg, fetchImpl, filters, budget) {
   const key = SORTS[f.sort] || SORTS.price_low;
   scored.sort((a, b) => (b.score - a.score) || (key(a) - key(b)) || (a.price - b.price) || String(a.r.stock).localeCompare(String(b.r.stock)));
   const start = (page - 1) * SEARCH_RESULTS;
-  const results = scored.slice(start, start + SEARCH_RESULTS).map(({ r, price, year, miles, feature, gvwr, hp }) => {
+  const results = scored.slice(start, start + SEARCH_RESULTS).map(({ r, sizeAdj, price, year, miles, feature, gvwr, hp }) => {
     const o = { stock: r.stock, year, make: r.make || undefined, model: r.model || undefined,
       type: r.subcategory || undefined, body: r.trim && r.trim !== r.subcategory ? r.trim : undefined, price, miles: miles === null ? undefined : miles,
       hours: parseCount(r.hours) === null ? undefined : parseCount(r.hours), transmission: transmissionKind(r.transmission) || undefined,
       seller: r.dealer || undefined, loc: [r.public_city, r.public_state].filter(Boolean).join(', ') || undefined,
-      matched_feature: feature || undefined, gvwr_lb: gvwr === null ? undefined : gvwr, hp: hp === null ? undefined : hp };
+      matched_feature: feature || undefined, gvwr_lb: gvwr === null ? undefined : gvwr, hp: hp === null ? undefined : hp,
+      size_not_stated: sizeAdj ? true : undefined };
     for (const k of Object.keys(o)) if (o[k] === undefined || o[k] === null) delete o[k];
     return o;
   });
