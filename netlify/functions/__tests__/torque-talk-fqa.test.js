@@ -94,3 +94,12 @@ test('FQA-R9 a keyword that is a listed type name counts only that type (no feat
   assert.equal(r.filters.category, 'Dump Truck');
   assert.deepEqual(stocks(r), ['ATT-D1', 'ATT-D2']);
 });
+
+test('FQA-L2 instructions: a described need is searched (page unit only if it fits); force and capacity ratings are never estimated', () => {
+  const { instructionsFor } = require('../torque-talk/index.js');
+  const s = instructionsFor({ stock: 'TST-1', price: 1 });
+  assert.match(s, /For a described need, search for units that fit it; mention this page's unit only if it fits/);
+  assert.match(s, /never estimate a force or capacity rating such as breakout force or lift or operating capacity: point to the spec sheet/);
+  assert.doesNotMatch(s, /rated operating capacity, dig depth, lift capacity/);
+  assert.ok(Buffer.byteLength(s) < 15500, String(Buffer.byteLength(s)));
+});

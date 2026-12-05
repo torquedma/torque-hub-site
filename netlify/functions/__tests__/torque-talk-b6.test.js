@@ -152,6 +152,18 @@ test('B6-P2 a unit named from an earlier turn is re-verified live this turn; a s
   assert.equal(t3.meta.revision, 'failed_check', 'one revision was offered and also failed');
 });
 
+test('B6-P5 (FQA L2) units named in the previous answer are re-verified, so a total of them without stock numbers is delivered; a wrong total is still refused', async () => {
+  const c = conversation();
+  await c.turn('Starter landscape trucks?', [search({ keyword: 'landscaping' }, 'q1a'), say('- MPX-4FT7999 dump, $10,500.\n- DAV-3475 flatbed, $18,000.', 'q1b')]);
+  // No tool call and no stock numbers in this answer: the two units come from the previous answer.
+  const ok = await c.turn('If I bought both, what is the total and how far under $30,000 is that?', [say('Together they come to $28,500, which is $1,500 under your $30,000 budget.', 'q2')]);
+  assert.equal(ok.meta.outcome, 'ok', JSON.stringify(ok.meta)); assert.equal(ok.meta.first_check, undefined, 'passes the first output check (no revision)'); assert.match(ok.r.reply, /\$28,500/);
+  const c2 = conversation();
+  await c2.turn('Starter landscape trucks?', [search({ keyword: 'landscaping' }, 'w1a'), say('- MPX-4FT7999 dump, $10,500.\n- DAV-3475 flatbed, $18,000.', 'w1b')]);
+  const bad = await c2.turn('If I bought both, what is the total?', [say('Together they come to $29,000.', 'w2'), say('Together they come to $29,000.', 'w2rev')]);
+  assert.equal(bad.meta.outcome, 'refused', JSON.stringify(bad.meta)); assert.equal(bad.meta.reason, 'output_dollar');
+});
+
 test('B6-P3 price validation separates buyer budgets, grounded stock-to-price pairs and invented valuations', () => {
   const G = new Map([['MPX-4FT7999', 10500], ['DAV-3475', 18000], ['DBT-7992', 26950]]);
   const ok = (t, b = []) => outputGuard(t, G, new Set(b));
